@@ -12,11 +12,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
-  fmtRM, imageUrl, maxQty, readCart, splitName, toggleWish, writeCart,
+  fmtRM, maxQty, readCart, splitName, toggleWish, writeCart,
   type CartLine, type Product, type StoreConfig,
 } from "@/lib/config";
 
-import { EmptyState, Icon, Skel, useDataRefresh } from "./../ui";
+import { BuyingFacts, EmptyState, Icon, Photo, Skel, useDataRefresh } from "./../ui";
 
 export default function Cart() {
   const [lines, setLines] = useState<CartLine[]>([]);
@@ -98,24 +98,23 @@ export default function Cart() {
               holds; only their prices are still on the way. */}
           {!loaded && lines.map((l) => (
             <div key={l.id} className="flex items-center gap-3 rounded-2xl border border-elfia-line bg-white p-3" aria-busy="true">
-              <Skel className="h-20 w-16 shrink-0 rounded-xl" />
+              <Skel className="h-24 w-20 shrink-0" />
               <div className="min-w-0 flex-1">
                 <Skel className="h-2.5 w-16" />
                 <Skel className="mt-2 h-3.5 w-2/3" />
                 <Skel className="mt-2 h-3.5 w-14" />
                 <Skel className="mt-2.5 h-2.5 w-28" />
               </div>
-              <Skel className="h-9 w-[6.25rem] shrink-0 rounded-full" />
+              <Skel className="h-9 w-[6.25rem] shrink-0" />
             </div>
           ))}
           {loaded && rows.map(({ line, product }) => {
             const { series, shade } = splitName(product.name);
             return (
               <div key={line.id} className="flex items-center gap-3 rounded-2xl border border-elfia-line bg-white p-3">
-                <Link href={`/p?id=${product.id}`} className="h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-elfia-veil">
+                <Link href={`/p?id=${product.id}`} className="h-24 w-20 shrink-0 overflow-hidden bg-elfia-mauve/60">
                   {product.image_key && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={imageUrl(product.image_key)} alt="" className="h-full w-full object-cover object-top" />
+                    <Photo k={product.image_key} alt="" sizes="80px" className="h-full w-full object-cover object-top" />
                   )}
                 </Link>
                 <div className="min-w-0 flex-1">
@@ -138,7 +137,7 @@ export default function Cart() {
                     </button>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center rounded-full border border-elfia-line">
+                <div className="flex shrink-0 items-center border border-elfia-line">
                   <button type="button" aria-label="Decrease quantity" className="h-9 w-9 text-elfia-body" onClick={() => setQty(line.id, line.qty - 1)}>−</button>
                   <span className="w-7 text-center text-sm font-semibold tabular-nums">{line.qty}</span>
                   <button type="button" aria-label="Increase quantity" className="h-9 w-9 text-elfia-body" onClick={() => setQty(line.id, Math.min(maxQty(product), line.qty + 1))}>+</button>
@@ -154,7 +153,7 @@ export default function Cart() {
             <div className="flex justify-between"><Skel className="h-3.5 w-16" /><Skel className="h-3.5 w-14" /></div>
             <div className="mt-2.5 flex justify-between"><Skel className="h-3.5 w-14" /><Skel className="h-3.5 w-10" /></div>
             <div className="mt-3 flex justify-between border-t border-elfia-line pt-3"><Skel className="h-4 w-12" /><Skel className="h-4 w-20" /></div>
-            <Skel className="mt-5 h-12 w-full rounded-full" />
+            <Skel className="mt-5 h-12 w-full" />
             <Skel className="mx-auto mt-3 h-3 w-24" />
           </div>
         )}
@@ -170,13 +169,14 @@ export default function Cart() {
               <div className="mt-3 flex justify-between border-t border-elfia-line pt-3 text-base font-bold">
                 <span>Total</span><span className="tabular-nums text-elfia-deep">{fmtRM(subtotal + (shipping ?? 0))}</span>
               </div>
-              <Link href="/checkout" className="mt-5 flex h-12 w-full items-center justify-center rounded-full bg-elfia-deep text-sm font-semibold text-white hover:bg-elfia-deeper">
+              <Link href="/checkout" className="mt-5 flex h-12 w-full items-center justify-center bg-elfia-deep text-sm font-semibold text-white hover:bg-elfia-deeper">
                 Checkout
               </Link>
               <Link href="/shop" className="mt-3 block text-center text-sm text-elfia-muted underline-offset-2 hover:text-elfia-deep hover:underline">
                 Keep shopping
               </Link>
             </div>
+            <BuyingFacts config={config} className="mt-8" />
 
           </>
         )}

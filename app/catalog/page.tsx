@@ -47,11 +47,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
-  STORE, collectionsOf, comparePrice, fmtRM, imageUrl, isSoldOut, splitName,
+  STORE, collectionsOf, comparePrice, fmtRM, isSoldOut, splitName,
   type Product,
 } from "@/lib/config";
 
-import { Icon, Skel, useDataRefresh } from "../ui";
+import { Icon, Photo, Skel, useDataRefresh } from "../ui";
 
 /** The catalog's cover, from the stable route: the CEO's uploaded cover
     when one exists (v1.21.0), the shipped one otherwise. It carries no
@@ -72,7 +72,7 @@ function Tile({ p }: { p: Product }) {
   const sold = isSoldOut(p);
   return (
     <Link href={`/p?id=${p.id}`} className="group flex flex-col items-center text-center">
-      <span className="relative block aspect-square w-full overflow-hidden rounded-full bg-elfia-blush ring-1 ring-elfia-line">
+      <span className="relative block aspect-square w-full overflow-hidden rounded-full bg-elfia-mauve">
         {/* v1.30.0 — the CEO: "when I cursor to it, it will appear the
             background of ELFIA." The backdrop sits behind the product photo
             and fades in on hover. With a cut-out photo the model appears to
@@ -88,21 +88,19 @@ function Tile({ p }: { p: Product }) {
           className="absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-opacity duration-500 group-hover:opacity-100"
           loading="lazy" decoding="async" />
         {p.image_key ? (
-          // eslint-disable-next-line @next/next/no-img-element
           /* `relative` is load-bearing: the backdrop above is positioned,
              and a positioned box paints over a static one whatever the
              source order — without it the photo would sit UNDER its own
              hover backdrop. */
-          <img src={imageUrl(p.image_key)} alt={shade}
-            className="relative h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
-            loading="lazy" decoding="async" />
+          <Photo k={p.image_key} alt={shade} sizes="(min-width: 1024px) 20vw, 50vw"
+            className="relative h-full w-full object-cover object-top" />
         ) : (
           <span className="flex h-full w-full items-center justify-center text-[11px] text-elfia-muted">
             Photo coming
           </span>
         )}
         {sold && (
-          <span className="absolute inset-x-0 bottom-0 bg-[#40292f]/75 py-1 text-[10px] font-semibold tracking-wider text-white uppercase">
+          <span className="absolute inset-x-0 bottom-0 bg-elfia-ink/75 py-1 text-[10px] font-semibold tracking-wider text-white uppercase">
             Sold out
           </span>
         )}
@@ -162,7 +160,7 @@ export default function Catalog() {
         <div className="mt-6 text-center">
           <p className="text-[11px] font-semibold tracking-[0.28em] text-elfia-rose uppercase">The lookbook</p>
           <h1 className="mt-2 text-3xl font-bold text-elfia-ink sm:text-4xl">ELFIA Catalog</h1>
-          <p className="mt-1.5 text-sm font-medium tracking-wide text-elfia-deep italic">{STORE.tagline}</p>
+          <p className="display mt-1.5 text-xl text-elfia-deep">{STORE.tagline}</p>
           <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-elfia-muted">
             Every shade we make, with today&apos;s prices — this page is priced
             from the shop itself, so what you see here is what you pay.
@@ -171,11 +169,11 @@ export default function Catalog() {
 
         <div className="mt-6 flex flex-wrap justify-center gap-2.5">
           <Link href="/shop"
-            className="inline-flex h-11 items-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
+            className="inline-flex h-11 items-center bg-elfia-deep px-6 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
             Shop the collection
           </Link>
           <a href={PDF} target="_blank" rel="noopener noreferrer"
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-elfia-line bg-white px-5 text-sm font-semibold text-elfia-deep transition-colors hover:border-elfia-rose">
+            className="inline-flex h-11 items-center gap-2 border border-elfia-line bg-white px-5 text-sm font-semibold text-elfia-deep transition-colors hover:border-elfia-rose">
             <Icon name="download" size={16} />
             Open the PDF
           </a>
@@ -203,7 +201,7 @@ export default function Catalog() {
                 Your browser will not show a PDF inside a page.
               </p>
               <a href={PDF} target="_blank" rel="noopener noreferrer"
-                className="inline-flex h-11 items-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white">
+                className="inline-flex h-11 items-center bg-elfia-deep px-6 text-sm font-semibold text-white">
                 Open it in a new tab
               </a>
             </div>
@@ -273,7 +271,7 @@ export default function Catalog() {
             product&apos;s own page. Delivery across Malaysia.
           </p>
           <Link href="/shop"
-            className="mt-4 inline-flex h-11 items-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
+            className="mt-4 inline-flex h-11 items-center bg-elfia-deep px-6 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
             Go to the shop
           </Link>
         </div>

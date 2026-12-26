@@ -12,13 +12,14 @@
  * Everything in here is client-side: the heart reads localStorage.
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 
 import {
-  WISH_EVENT, comparePrice, flashCountdown, flashLeftMs, fmtRM, imageUrl, isSoldOut, lowStock,
-  readWishlist, splitName, toggleWish,
-  type Product,
+  WISH_EVENT, addToCart, collectionLabel, comparePrice, flashCountdown, flashLeftMs, fmtRM, imageUrl, isSoldOut, lowStock,
+  maxQty, readCart, readWishlist, splitName, toggleWish,
+  type Product, type StoreConfig,
 } from "@/lib/config";
+import LIGHT from "@/lib/photos.json";
 
 /* ---------- icons ----------
    One 24px stroke set, so nothing on the storefront looks borrowed. */
@@ -172,7 +173,7 @@ export function WishHeart({ id, className = "" }: { id: number; className?: stri
         const now = toggleWish(id);
         if (now) { setBump(true); setTimeout(() => setBump(false), 300); }
       }}
-      className={`flex h-9 w-9 items-center justify-center rounded-full bg-white/90 backdrop-blur transition-colors hover:bg-white ${
+      className={`flex h-11 w-11 items-center justify-center rounded-full bg-white/85 transition-colors hover:bg-white ${
         on ? "text-elfia-deep" : "text-elfia-muted"} ${className}`}>
       <svg width="18" height="18" viewBox="0 0 24 24" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
         fill={on ? "currentColor" : "none"} stroke="currentColor" className={bump ? "animate-pop" : ""} aria-hidden="true">
@@ -232,12 +233,86 @@ export function FlashPill({ p, compact = false }: { p: Product; compact?: boolea
   );
 }
 
-/* ---------- product tile ----------
-   4:5 lookbook frame, shade name large, SKU small, price in deep rose — the
-   shape v0.6.0 settled on, now with the heart and a softer card. */
+/* ---------- photos (v1.51.0) ---------- */
 
-export function ProductCard({ p, compact = false }: { p: Product; compact?: boolean }) {
-  const { series, shade } = splitName(p.name);
+const light = new Set<string>(LIGHT);
+
+/** A product photo. The portal's originals are about 900 KB each, so where a
+    light copy was made (scratch/make-photos.mjs) that is asked for first. A
+    photo with no copy, or whose copy fails, shows the original. */
+export function Photo({ k, alt, sizes, className, eager = false }: {
+  k: string; alt: string; sizes: string; className?: string; eager?: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  const small = light.has(k) && !failed;
+  const base = `/photos/${k.split("/").pop()?.replace(/\.\w+$/, "")}`;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img key={small ? "light" : "original"} alt={alt} className={className} decoding="async"
+      loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined}
+      sizes={small ? sizes : undefined} srcSet={small ? `${base}-400.webp 400w, ${base}-800.webp 800w` : undefined}
+      src={small ? `${base}-800.webp` : imageUrl(k)} onError={small ? () => setFailed(true) : undefined} />
+  );
+}
+
+/** The photo with a light that follows the cursor (styles: .spot in
+    globals.css). The owner asked for the spotlight, and for the ELFIA name to
+    appear on the wall behind the model with it: that wall is /tile-backdrop,
+    the picture the portal uploads, as it has been since v1.33.0.
+
+    A finger lights the photo where it touches; nothing is captured, so taps
+    and scrolling work as before. With "reduce motion" on, the light comes up
+    in the middle and stays there. The position is written straight to the
+    element: a React render per mouse move would stutter. */
+export function Spotlight({ k, alt, sizes, eager, dim = false, className = "" }: {
+  k: string | null; alt: string; sizes: string; eager?: boolean; dim?: boolean; className?: string;
+}) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const frame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const move = (e: PointerEvent) => {
+    const { clientX, clientY } = e;
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      const el = box.current;
+      if (!el) return;
+      el.dataset.lit = "";
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const r = el.getBoundingClientRect();
+      for (const layer of el.querySelectorAll<HTMLElement>(".spot-pool, .spot-shade"))
+        layer.style.transform = `translate(${clientX - r.left}px, ${clientY - r.top}px)`;
+    });
+  };
+  const off = () => {
+    cancelAnimationFrame(frame.current);
+    if (box.current) delete box.current.dataset.lit;
+  };
+  if (!k) {
+    return <div className={`flex items-center justify-center bg-elfia-blush ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.png" alt="" className="w-1/2 opacity-25" />
+    </div>;
+  }
+  return (
+    <div ref={box} className={`spot ${className}`}
+      onPointerEnter={move} onPointerDown={move} onPointerMove={move} onPointerLeave={off} onPointerCancel={off}>
+      <span className="spot-disc" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/api/v1/tile-backdrop" alt="" aria-hidden loading="lazy" decoding="async" className="spot-wall" />
+      <span className="spot-pool" />
+      <Photo k={k} alt={alt} sizes={sizes} eager={eager} className={`spot-photo ${dim ? "opacity-60" : ""}`} />
+      <span className="spot-shade" />
+    </div>
+  );
+}
+
+/* ---------- product tile ----------
+   4:5 lookbook frame, shade name large, price, and (v1.51.0) the button that
+   buys it, so a customer who knows her shade need not open a page first.
+   The button is a sibling of the links, not inside one. */
+
+export function ProductCard({ p, compact = false, buy = true }: { p: Product; compact?: boolean; buy?: boolean }) {
+  const { shade } = splitName(p.name);
   const out = isSoldOut(p);
   const low = lowStock(p);
   /* v1.7.0 — the portal's discount, drawn as a struck price + SALE badge. */
@@ -245,72 +320,98 @@ export function ProductCard({ p, compact = false }: { p: Product; compact?: bool
   /* v1.41.0 — is a flash sale running on this card right now? Read once for
      the badge choice; FlashPill keeps its own second-by-second clock. */
   const flash = flashLeftMs(p) !== null;
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(""), 2500);
+    return () => clearTimeout(t);
+  }, [said]);
+  const add = () => {
+    /* Never past what is on the shelf: checkout would refuse the order. */
+    const have = readCart().find((l) => l.id === p.id)?.qty ?? 0;
+    if (have >= maxQty(p)) { setSaid(`All ${have} are in your cart`); return; }
+    addToCart(p.id, 1);
+    setSaid("Added to cart");
+  };
+  const badge = "absolute bottom-0 left-0 px-2.5 py-1.5 text-xs font-semibold";
   return (
-    <Link href={`/p?id=${p.id}`} className="group block">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-elfia-veil ring-1 ring-elfia-line">
-        {/* v1.33.0 (CEO: "for this area also need to have the hover!") — the
-            same ELFIA backdrop the /catalog tiles use, on every product card
-            in the shop: home rails, the grid, collections, the wishlist.
-            One stable worker URL, so the picture is whatever the portal
-            uploaded (or the shipped one when nothing is). It is only ever
-            SEEN through a cut-out photo; an opaque photo covers it whole,
-            which is why it costs nothing to have here. Drawn only when
-            there is a photo — the "ELFIA" placeholder keeps its plain pad.
-            v1.35.0 — a WEB-VIEW effect only, by the CEO's call. v1.34 made
-            it always-on where no cursor exists (a phone cannot hover); he
-            looked at it and asked for the app view left plain. So there is
-            no `touch:` rule here on purpose: no cursor, no backdrop. */}
-        {p.image_key && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src="/api/v1/tile-backdrop" alt="" aria-hidden loading="lazy" decoding="async"
-            className="absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
-        )}
-        {p.image_key ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          /* `relative` is load-bearing: the backdrop above is positioned, and
-             a positioned box paints over a static one whatever the source
-             order — without it the photo would sit UNDER its own backdrop. */
-          <img src={imageUrl(p.image_key)} alt={p.name} loading="lazy"
-            className={`relative h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.04] ${out ? "opacity-70" : ""}`} />
-        ) : (
-          <div className="flex h-full items-center justify-center text-2xl font-bold tracking-widest text-elfia-rose/40">ELFIA</div>
-        )}
-        <div className="absolute top-2.5 right-2.5"><WishHeart id={p.id} /></div>
+    <div className="group flex h-full flex-col">
+      <div className="relative">
+        <Link href={`/p?id=${p.id}`} aria-label={shade} className="block">
+          <Spotlight k={p.image_key} alt="" dim={out} className="aspect-[4/5]"
+            sizes="(min-width: 1280px) 20vw, (min-width: 1024px) 25vw, 50vw" />
+        </Link>
+        <div className="absolute right-1.5 bottom-1.5"><WishHeart id={p.id} /></div>
         {/* v1.41.0 — the flash pill outranks the plain Sale badge (it IS a
             sale, said louder and with a clock), but NOT "Sold out": nothing
             is more useful to a customer than knowing they cannot buy it, and
             two badges in one corner is how a card stops being readable.
             When the countdown reaches zero FlashPill renders nothing, and
-            this falls back to the gold Sale badge on its own. */}
-        {out ? (
-          <span className="absolute top-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold tracking-wider text-elfia-body uppercase">
-            Sold out
-          </span>
-        ) : flash ? (
-          <span className="absolute top-3 left-3"><FlashPill p={p} compact /></span>
-        ) : low ? (
-          <span className="absolute top-3 left-3 rounded-full bg-elfia-deep px-2.5 py-1 text-[10px] font-bold tracking-wider text-white uppercase">
-            {low} left
-          </span>
-        ) : was ? (
-          <span className="absolute top-3 left-3 rounded-full bg-elfia-gold px-2.5 py-1 text-[10px] font-bold tracking-wider text-white uppercase">
-            Sale
-          </span>
-        ) : null}
+            this falls back to the Sale badge on its own. */}
+        {out ? <span className={`${badge} bg-white text-elfia-body`}>Sold out</span>
+          : flash ? <span className="absolute bottom-2 left-2"><FlashPill p={p} compact /></span>
+          : low ? <span className={`${badge} bg-elfia-deep text-white`}>{low} left</span>
+          : was ? <span className={`${badge} bg-elfia-mauve text-elfia-ink`}>Sale</span>
+          : null}
       </div>
-      <div className="mt-2.5">
-        {(p.sku ?? series) && (
-          <p className="text-[10px] font-medium tracking-[0.18em] text-elfia-muted uppercase">{p.sku ?? series}</p>
-        )}
-        <p className={`mt-1 line-clamp-2 leading-snug font-medium text-elfia-ink group-hover:text-elfia-deep ${compact ? "text-[13.5px]" : "text-[15px]"}`}>
+      <Link href={`/p?id=${p.id}`} tabIndex={-1} className="mt-3 block flex-1">
+        <span className="block text-[13px] text-elfia-muted">{collectionLabel(p)}</span>
+        <span className={`display mt-0.5 block text-elfia-ink group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4 ${compact ? "text-lg" : "text-xl sm:text-2xl"}`}>
           {shade}
-        </p>
-        <p className="mt-1 text-sm font-bold text-elfia-deep">
+        </span>
+        <span className="mt-1 block text-[15px] font-semibold text-elfia-deep">
           {fmtRM(p.price_cents)}
-          {was && <s className="ml-1.5 text-xs font-normal text-elfia-muted">{fmtRM(was)}</s>}
-        </p>
-      </div>
-    </Link>
+          {was && <s className="ml-1.5 text-[13px] font-normal text-elfia-muted">{fmtRM(was)}</s>}
+        </span>
+      </Link>
+      {buy && (out ? (
+        <Link href={`/p?id=${p.id}`} className="mt-3 flex h-11 items-center justify-center border border-elfia-line text-sm font-semibold text-elfia-body hover:border-elfia-deep">
+          Tell me when it&apos;s back
+        </Link>
+      ) : (
+        <button type="button" onClick={add}
+          /* `relative`: the hidden shade name is absolute, and without a
+             positioned parent it escaped the rail and widened the phone page. */
+          className={`relative mt-3 h-11 border border-elfia-deep text-sm font-semibold transition-colors ${
+            said ? "bg-elfia-deep text-white" : "text-elfia-deep hover:bg-elfia-deep hover:text-white"}`}>
+          <span aria-live="polite">{said || "Add to cart"}</span>
+          <span className="sr-only">: {shade}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- the facts a buyer looks for (v1.51.0) ----------
+   Delivery, payment and returns in one place, for the home, product and cart
+   pages. Every line repeats a term from /shipping or /refund, or a figure from
+   the shop's live settings. If a term changes there, change it here. */
+export function BuyingFacts({ config, className = "" }: { config: StoreConfig | null; className?: string }) {
+  const facts: { icon: IconName; title: string; note: string; href: string; link: string }[] = [
+    { icon: "truck", title: "Delivered across Malaysia",
+      note: `${config ? `${fmtRM(config.shipping_cents)}, or free from ${fmtRM(config.free_above_cents)}. ` : ""}Packed in 1–2 working days, then usually 2–5 working days by courier.`,
+      href: "/shipping", link: "Shipping" },
+    { icon: "shield", title: config?.gateway ? "Pay by FPX or bank transfer" : "Pay by bank transfer",
+      note: config?.gateway ? "FPX opens on Bayarcash's secure page, so ELFIA never sees your bank password." : "Transfer after you order, then upload your receipt.",
+      href: "/terms", link: "Terms" },
+    { icon: "box", title: "Wrong or damaged item?",
+      note: "WhatsApp us a photo within 3 days of delivery. We replace it or refund it in full.",
+      href: "/refund", link: "Refunds" },
+  ];
+  return (
+    <ul className={`grid grid-cols-1 gap-x-10 gap-y-5 ${className}`}>
+      {facts.map((f) => (
+        <li key={f.href} className="flex gap-3">
+          <Icon name={f.icon} size={22} className="mt-0.5 shrink-0 text-elfia-rose" />
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold text-elfia-ink">{f.title}</span>
+            <span className="mt-0.5 block text-sm leading-relaxed text-elfia-body">
+              {f.note} <Link href={f.href} className="underline underline-offset-2 hover:text-elfia-deep">{f.link}</Link>
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -318,13 +419,13 @@ export function ProductCard({ p, compact = false }: { p: Product; compact?: bool
 
 export function SectionHeader({ title, href, hint }: { title: string; href?: string; hint?: string }) {
   return (
-    <div className="mb-3 flex items-end justify-between gap-3">
+    <div className="mb-5 flex items-end justify-between gap-3">
       <div>
-        <h2 className="text-[17px] font-bold text-elfia-ink sm:text-xl">{title}</h2>
-        {hint && <p className="mt-0.5 text-xs text-elfia-muted">{hint}</p>}
+        <h2 className="text-elfia-ink">{title}</h2>
+        {hint && <p className="mt-1.5 text-[15px] text-elfia-body">{hint}</p>}
       </div>
       {href && (
-        <Link href={href} className="flex shrink-0 items-center gap-0.5 text-xs font-semibold text-elfia-deep hover:text-elfia-deeper">
+        <Link href={href} className="flex min-h-11 shrink-0 items-center gap-0.5 text-sm font-semibold text-elfia-deep hover:underline">
           View all <Icon name="chevron" size={14} strokeWidth={2} />
         </Link>
       )}
@@ -357,13 +458,13 @@ export function EmptyState({ icon, title, note, cta }: {
 }) {
   return (
     <div className="rounded-2xl border border-elfia-line bg-white px-6 py-12 text-center">
-      <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-elfia-veil text-elfia-rose">
+      <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-elfia-mauve text-elfia-deep">
         <Icon name={icon} size={26} />
       </span>
       <p className="mt-4 font-semibold text-elfia-ink">{title}</p>
       <p className="mx-auto mt-1 max-w-xs text-sm text-elfia-muted">{note}</p>
       {cta && (
-        <Link href={cta.href} className="mt-5 inline-flex h-11 items-center justify-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white hover:bg-elfia-deeper">
+        <Link href={cta.href} className="mt-5 inline-flex h-11 items-center justify-center bg-elfia-deep px-6 text-sm font-semibold text-white hover:bg-elfia-deeper">
           {cta.label}
         </Link>
       )}

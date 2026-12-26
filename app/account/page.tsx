@@ -252,7 +252,7 @@ export default function AccountPage() {
                 </label>
                 <label className="mt-4 flex items-start gap-2.5 rounded-xl bg-elfia-cream px-3 py-2.5">
                   <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-[#7a2648]" />
+                    className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-elfia-deep" />
                   <span className="text-xs leading-relaxed text-elfia-body">
                     I agree to receive news and promotions from ELFIA by WhatsApp or email.
                     Optional — withdraw anytime in your account. <span className="text-elfia-muted">/ Saya bersetuju menerima berita dan promosi daripada ELFIA. Pilihan — boleh ditarik balik bila-bila masa.</span>
@@ -490,7 +490,7 @@ export default function AccountPage() {
         <div className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
           <label className="flex items-start gap-2.5">
             <input type="checkbox" checked={Boolean(me.marketing)} onChange={(e) => void toggleMarketing(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-[#7a2648]" />
+              className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-elfia-deep" />
             <span className="text-xs leading-relaxed text-elfia-body">
               <span className="block text-sm font-semibold text-elfia-ink">News &amp; promotions</span>
               Receive ELFIA news and offers by WhatsApp or email. Untick to stop —

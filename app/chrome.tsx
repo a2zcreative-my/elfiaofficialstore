@@ -34,7 +34,7 @@ import { Icon, useDataRefresh, useWishlist, type IconName } from "./ui";
  * scope, so the second and third callers await the first one's answer. */
 let configOnce: Promise<StoreConfig | null> | null = null;
 let configTick = -1;
-function useStoreConfig(): StoreConfig | null {
+export function useStoreConfig(): StoreConfig | null {
   /* v1.16.0 — the cache is now per REFRESH, not forever.
      v1.13.0 cached this promise at module scope to stop three components
      fetching the same bytes three times, which was right — but it also meant
@@ -101,10 +101,10 @@ function SearchBox({ compact = false }: { compact?: boolean }) {
       /* v1.10.1 — min-w-0 on the FORM, not just the input. A flex item will
          not shrink below its content's width without it, which is how the
          phone header pushed the page 77px wider than a 320px screen. */
-      className={`flex items-center gap-2 rounded-full bg-elfia-veil px-3.5 ${compact ? "h-10 min-w-0 flex-1" : "h-10 w-40 min-w-0 lg:w-56"}`}>
+      className={`flex items-center gap-2 bg-elfia-veil px-3.5 ${compact ? "h-10 min-w-0 flex-1" : "h-10 w-40 min-w-0 lg:w-56"}`}>
       <Icon name="search" size={16} className="shrink-0 text-elfia-muted" />
       <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the shop"
-        placeholder="Search tudung bawal…"
+        placeholder="Search a shade"
         className="min-w-0 flex-1 bg-transparent text-sm text-elfia-ink outline-none placeholder:text-elfia-muted/80" />
     </form>
   );
@@ -122,23 +122,23 @@ export function SiteHeader() {
     <header className="sticky top-0 z-40">
       {/* Announcement bar — the free-delivery threshold is the Worker's fact,
           so the bar only claims a number once the config has arrived. */}
-      <div className="bg-elfia-deep px-4 py-1.5 text-center text-[11px] font-medium tracking-wide text-white/90">
+      <div className="bg-elfia-deep px-4 py-2 text-center text-[13px] text-white">
         {config && config.free_above_cents > 0
-          ? <>Free delivery above {fmtRM(config.free_above_cents)} · Ships across Malaysia</>
-          : <>Order direct from ELFIA · Ships across Malaysia</>}
+          ? <>Free delivery from {fmtRM(config.free_above_cents)} · We deliver across Malaysia</>
+          : <>Order direct from ELFIA · We deliver across Malaysia</>}
       </div>
 
       <div className="border-b border-elfia-line bg-elfia-cream/95 backdrop-blur">
         {/* ---- phone: wordmark · search · cart ---- */}
         <div className="flex h-14 items-center gap-2.5 px-4 lg:hidden">
-          <Link href="/" aria-label="ELFIA home" className="flex max-w-[40%] shrink flex-col items-center gap-px overflow-hidden">
+          <Link href="/" aria-label="ELFIA home" className="flex max-w-[40%] shrink flex-col items-center gap-1 overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="ELFIA" className="h-4.5 w-auto" />
+            <img src="/logo.png" alt="ELFIA" className="h-5 w-auto" />
             {/* The CEO, 25-08: the line under the logo is the brand promise,
                 not "Official Store" — and it must be SET like the footer's:
                 italic, deep rose, sentence case. Same three classes as
                 SiteFooter below, scaled for the phone bar. */}
-            <span className="text-[7px] leading-none font-medium tracking-wide whitespace-nowrap text-elfia-deep italic">
+            <span className="display text-[10px] !leading-none whitespace-nowrap text-elfia-deep">
               {STORE.tagline}
             </span>
           </Link>
@@ -158,19 +158,19 @@ export function SiteHeader() {
             below that the phone chrome (app bar + bottom tabs) serves, which
             is what a tablet wants anyway. Gaps shrink at the low end so
             1024px itself is comfortable rather than exact. */}
-        <div className="mx-auto hidden h-16 w-full max-w-shop items-center gap-4 px-6 lg:flex lg:px-10 xl:gap-8">
+        <div className="mx-auto hidden h-20 w-full max-w-shop items-center gap-4 px-6 lg:flex lg:px-10 xl:gap-8">
           {/* v1.5.2 (CEO): "official store should be below of the ELFIA logo
               and centralized" — the lock-up is now stacked, on every desktop
               width, not an afterthought that only appeared from lg up. */}
-          <Link href="/" className="flex shrink-0 flex-col items-center gap-0.5">
+          <Link href="/" className="flex shrink-0 flex-col items-center gap-1.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.png" alt="ELFIA" className="h-6 w-auto" />
-            <span className="text-[10px] leading-none font-medium tracking-wide whitespace-nowrap text-elfia-deep italic">
+            <span className="display text-[13px] !leading-none whitespace-nowrap text-elfia-deep">
               {STORE.tagline}
             </span>
           </Link>
 
-          <nav className="flex items-center gap-4 text-sm whitespace-nowrap xl:gap-7">
+          <nav className="flex items-center gap-4 text-[15px] whitespace-nowrap xl:gap-7">
             {NAV_LINKS.map((l) => (
               <Link key={l.href} href={l.href}
                 className={`transition-colors ${active(l.href) ? "font-semibold text-elfia-deep" : "text-elfia-body hover:text-elfia-deep"}`}>
@@ -191,7 +191,7 @@ export function SiteHeader() {
               <Icon name="user" size={20} />
             </Link>
             <Link href="/cart" aria-label={`Cart, ${count} item${count === 1 ? "" : "s"}`}
-              className="relative inline-flex h-10 items-center gap-2 rounded-full bg-elfia-deep pr-5 pl-4 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
+              className="relative inline-flex h-10 items-center gap-2 bg-elfia-deep pr-5 pl-4 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
               <Icon name="cart" size={18} />
               Cart{count > 0 && <span className="tabular-nums">({count})</span>}
             </Link>
@@ -377,25 +377,25 @@ export function SiteFooter() {
   return (
     <>
       {/* ---- phone ---- */}
-      <footer className="mt-12 border-t border-elfia-line bg-white px-5 py-8 text-center lg:hidden">
+      <footer className="mt-12 bg-elfia-deep px-5 py-10 text-center lg:hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="ELFIA" className="mx-auto h-5 w-auto" />
-        <p className="mt-1.5 text-[11px] font-medium tracking-wide text-elfia-deep italic">{STORE.tagline}</p>
+        <img src="/logo.png" alt="ELFIA" className="mx-auto h-7 w-auto brightness-0 invert" />
+        <p className="display mt-3 text-2xl text-white">{STORE.tagline}</p>
 
         {/* The three a customer reaches for once they have ordered — where is
             it, what happens if it does not fit, what did you keep about me.
             Shop and Wishlist are NOT here: the tab bar already owns those,
             and repeating them is the noise this footer was avoiding. */}
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[13px]">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-[15px]">
           {/* v1.15.0 — the catalog is here too. The phone tab bar is full at
               five, and pushing a sixth into it would shrink every label; the
               footer is where someone who has finished scrolling looks. */}
-          <Link href="/catalog" className="font-medium text-elfia-body">Catalog</Link>
-          <Link href="/track" className="font-medium text-elfia-body">Track my order</Link>
-          <Link href="/shipping" className="font-medium text-elfia-body">Shipping</Link>
-          <Link href="/refund" className="font-medium text-elfia-body">Refunds</Link>
-          <Link href="/terms" className="font-medium text-elfia-body">Terms</Link>
-          <Link href="/privacy" className="font-medium text-elfia-body">Privacy</Link>
+          <Link href="/catalog" className="font-medium text-white/90">Catalog</Link>
+          <Link href="/track" className="font-medium text-white/90">Track my order</Link>
+          <Link href="/shipping" className="font-medium text-white/90">Shipping</Link>
+          <Link href="/refund" className="font-medium text-white/90">Refunds</Link>
+          <Link href="/terms" className="font-medium text-white/90">Terms</Link>
+          <Link href="/privacy" className="font-medium text-white/90">Privacy</Link>
         </div>
 
         {/* Narrow on purpose. The two floating buttons are fixed to the
@@ -403,15 +403,15 @@ export function SiteFooter() {
             scrolled to the end, so a full-width line here loses its last few
             words behind the WhatsApp bubble. 15rem clears the 60px column
             they occupy at every phone width. */}
-        <p className="mx-auto mt-6 max-w-[15rem] text-[11px] leading-relaxed text-elfia-muted">
-          Premium bawal, ordered direct and delivered across Malaysia.
+        <p className="mx-auto mt-6 max-w-[15rem] text-[13px] leading-relaxed text-white/75">
+          Bawal and shawls, ordered direct and delivered across Malaysia.
         </p>
-        <p className="mt-3 text-[11px] text-elfia-muted">© {year} {STORE.name}</p>
+        <p className="mt-3 text-[13px] text-white/75">© {year} {STORE.name}</p>
         {/* Wider than the 15rem line above on purpose: the floating buttons
             sit higher than this last line once the page has bottomed out, and
             a legal line that wraps to four words a row reads like an
             apology. */}
-        <p className="mx-auto mt-1.5 max-w-xs text-[10px] leading-relaxed text-elfia-muted/80">{OPERATOR_LINE}</p>
+        <p className="mx-auto mt-1.5 max-w-xs text-[15px] leading-relaxed text-white/75">{OPERATOR_LINE}</p>
       </footer>
 
       {/* ---- desktop ---- */}
@@ -422,43 +422,43 @@ export function SiteFooter() {
 
 function DesktopFooter({ year }: { year: number }) {
   return (
-    <footer className="mt-20 hidden border-t border-elfia-line bg-white px-6 py-12 lg:block lg:px-10">
+    <footer className="mt-20 hidden bg-elfia-deep px-6 py-16 lg:block lg:px-10">
       <div className="mx-auto w-full max-w-shop">
         <div className="grid gap-8 sm:grid-cols-3">
           <div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="ELFIA" className="h-6 w-auto" />
-            <p className="mt-2 text-xs font-medium tracking-wide text-elfia-deep italic">{STORE.tagline}</p>
-            <p className="mt-2 max-w-xs text-xs leading-relaxed text-elfia-muted">
-              Premium bawal, ordered direct and delivered across Malaysia.
+            <img src="/logo.png" alt="ELFIA" className="h-9 w-auto brightness-0 invert" />
+            <p className="display mt-4 text-3xl text-white">{STORE.tagline}</p>
+            <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-white/75">
+              Bawal and shawls, ordered direct and delivered across Malaysia.
             </p>
           </div>
           <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-elfia-ink uppercase">Shop</p>
-            <div className="mt-3 flex flex-col gap-2 text-sm text-elfia-body">
-              <Link href="/shop" className="hover:text-elfia-deep">All products</Link>
-              <Link href="/categories" className="hover:text-elfia-deep">Collections</Link>
-              <Link href="/catalog" className="hover:text-elfia-deep">Catalog</Link>
-              <Link href="/wishlist" className="hover:text-elfia-deep">Wishlist</Link>
-              <Link href="/cart" className="hover:text-elfia-deep">Cart</Link>
+            <p className="display text-xl text-white">Shop</p>
+            <div className="mt-3 flex flex-col gap-2 text-sm text-white/90">
+              <Link href="/shop" className="hover:text-white hover:underline">All products</Link>
+              <Link href="/categories" className="hover:text-white hover:underline">Collections</Link>
+              <Link href="/catalog" className="hover:text-white hover:underline">Catalog</Link>
+              <Link href="/wishlist" className="hover:text-white hover:underline">Wishlist</Link>
+              <Link href="/cart" className="hover:text-white hover:underline">Cart</Link>
             </div>
           </div>
           <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-elfia-ink uppercase">Help</p>
-            <div className="mt-3 flex flex-col gap-2 text-sm text-elfia-body">
-              <Link href="/track" className="hover:text-elfia-deep">Track my order</Link>
-              <Link href="/account" className="hover:text-elfia-deep">My account</Link>
-              <Link href="/shipping" className="hover:text-elfia-deep">Shipping</Link>
-              <Link href="/refund" className="hover:text-elfia-deep">Refunds</Link>
-              <Link href="/terms" className="hover:text-elfia-deep">Terms</Link>
-              <Link href="/privacy" className="hover:text-elfia-deep">Privacy</Link>
+            <p className="display text-xl text-white">Help</p>
+            <div className="mt-3 flex flex-col gap-2 text-sm text-white/90">
+              <Link href="/track" className="hover:text-white hover:underline">Track my order</Link>
+              <Link href="/account" className="hover:text-white hover:underline">My account</Link>
+              <Link href="/shipping" className="hover:text-white hover:underline">Shipping</Link>
+              <Link href="/refund" className="hover:text-white hover:underline">Refunds</Link>
+              <Link href="/terms" className="hover:text-white hover:underline">Terms</Link>
+              <Link href="/privacy" className="hover:text-white hover:underline">Privacy</Link>
             </div>
           </div>
         </div>
-        <p className="mt-10 border-t border-elfia-line pt-6 text-center text-[11px] text-elfia-muted">
+        <p className="mt-10 border-t border-white/20 pt-6 text-center text-[13px] text-white/75">
           © {year} {STORE.name}
         </p>
-        <p className="mt-1.5 text-center text-[10px] text-elfia-muted/80">{OPERATOR_LINE}</p>
+        <p className="mt-1.5 text-center text-xs text-white/75">{OPERATOR_LINE}</p>
       </div>
     </footer>
   );

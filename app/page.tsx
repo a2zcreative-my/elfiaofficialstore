@@ -1,7 +1,12 @@
 "use client";
 
 /**
- * Home — v1.4.0.
+ * Home — v1.4.0, in the Catalogue look since v1.51.0.
+ *
+ * v1.51.0: the page opens on the ELFIA promise and one clear button. With no
+ * slides uploaded in the portal, the studio's Featured shades take turns in
+ * the hero. The moment there are slides, they lead the page as they always
+ * have (the Carousel below), because the owner asked for exactly that.
  *
  * The CEO's layout: a soft blush hero, a three-fact trust strip, horizontal
  * rails of New Arrivals and studio picks, the collections strip, and then the
@@ -23,12 +28,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import {
-  categoryChips, collectionKey, collectionOf, collectionsOf,
-  cutoutHeadroom, fmtRM, imageUrl, slideFraming, splitName,
+  STORE, categoryChips, collectionKey, collectionOf, collectionsOf,
+  cutoutHeadroom, fmtRM, imageUrl, isSoldOut, slideFraming, sortProducts, splitName,
   type PortalSlide, type Product,
 } from "@/lib/config";
 
-import { CardSkeleton, Icon, ProductCard, SectionHeader, useDataRefresh, type IconName } from "./ui";
+import { useStoreConfig } from "./chrome";
+import { BuyingFacts, CardSkeleton, Icon, Photo, ProductCard, SectionHeader, Skel, useDataRefresh } from "./ui";
 
 interface Slide {
   image: string; title: string; subtitle: string; href?: string;
@@ -207,6 +213,75 @@ function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number
   );
 }
 
+/** v1.51.0 — the front of the shop: the promise, the prices, one button, and a
+    Featured shade standing in the catalogue's circle. The shades take turns
+    (the owner asked for a front that moves by itself), stop while someone is
+    pointing at or tabbing through them, and stop for good once a shade is
+    picked, paused, or the device asks for less motion. */
+function Hero({ shades, from }: { shades: Product[] | null; from: { label: string; cents: number }[] | null }) {
+  const [idx, setIdx] = useState(0);
+  const [auto, setAuto] = useState(true);
+  const held = useRef(false);
+  const n = shades?.length ?? 0;
+  useEffect(() => {
+    if (n < 2 || !auto || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => { if (!held.current) setIdx((i) => (i + 1) % n); }, 6000);
+    return () => clearInterval(t);
+  }, [n, auto]);
+  const p = n ? shades![idx % n]! : null;
+  const lines = (from ?? []).map((f) => `${f.label} from ${fmtRM(f.cents).replace(" ", "\u00a0")}`);
+
+  return (
+    <section className="relative overflow-hidden bg-elfia-blush bg-cover bg-center" style={{ backgroundImage: "url(/brand/satin.webp)" }}
+      onMouseEnter={() => { held.current = true; }} onMouseLeave={() => { held.current = false; }}
+      onFocus={() => { held.current = true; }} onBlur={() => { held.current = false; }}>
+      <div className="mx-auto grid w-full max-w-shop grid-cols-1 px-5 sm:px-6 lg:min-h-[36rem] lg:grid-cols-2 lg:px-10 xl:min-h-[40rem]">
+        <div className="relative z-10 pt-9 pb-5 lg:self-center lg:py-14">
+          <h1 className="!text-[clamp(3.25rem,7.2vw,7rem)] !leading-[0.95] text-elfia-ink">{STORE.tagline}</h1>
+          {from === null ? <Skel className="mt-5 h-5 w-64 max-w-full" /> : (
+            <p className="mt-5 max-w-[24rem] text-lg leading-snug text-elfia-ink">
+              {lines.length > 0 ? `${lines.join(". ")}. ` : ""}Order direct from ELFIA.
+            </p>
+          )}
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Link href="/shop" className="inline-flex h-14 items-center bg-elfia-deep px-8 text-base font-semibold text-white transition-colors hover:bg-elfia-deeper">
+              Shop all shades
+            </Link>
+            <Link href="/catalog" className="inline-flex h-12 items-center text-base font-semibold text-elfia-deep underline underline-offset-4">
+              See the catalog
+            </Link>
+          </div>
+        </div>
+
+        <div className="relative mx-auto aspect-square w-full max-w-md lg:absolute lg:right-[4%] lg:bottom-0 lg:aspect-auto lg:h-full lg:w-[46%] lg:max-w-[42rem]">
+          <span className="absolute top-1/2 left-1/2 h-[82%] max-w-full -translate-x-1/2 -translate-y-1/2 rounded-full bg-elfia-mauve" style={{ aspectRatio: 1 }} />
+          {shades === null && <Skel className="absolute bottom-0 left-1/2 h-3/4 w-1/2 -translate-x-1/2" />}
+          {p && (
+            <Link href={`/p?id=${p.id}`} aria-label={`See ${splitName(p.name).shade}, ${fmtRM(p.price_cents)}`} className="absolute inset-0 block">
+              <Photo key={p.id} k={p.image_key!} alt="" eager sizes="(min-width: 1024px) 45vw, 100vw"
+                className="animate-reveal absolute inset-0 h-full w-full object-contain object-bottom" />
+            </Link>
+          )}
+          {p && (
+            <div className="absolute right-0 bottom-4 left-0 flex items-end justify-between gap-3 lg:bottom-7">
+              <Link href={`/p?id=${p.id}`} className="bg-elfia-mauve px-4 py-2.5 text-elfia-ink">
+                <span className="display block text-xl">{splitName(p.name).shade}</span>
+                <span className="block text-sm font-semibold">{fmtRM(p.price_cents)}</span>
+              </Link>
+              {n > 1 && (
+                <button type="button" onClick={() => { setAuto(false); setIdx((i) => (i + 1) % n); }}
+                  className="flex h-12 items-center gap-1 bg-white px-4 text-sm font-semibold text-elfia-deep hover:bg-elfia-veil">
+                  Next shade <Icon name="chevron" size={16} strokeWidth={2} />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** A rail of tiles that scrolls sideways on a phone and lays out as a grid on
     a desktop — the app pattern the CEO's layout uses for New Arrivals. */
 function ProductRail({ items }: { items: Product[] }) {
@@ -215,19 +290,14 @@ function ProductRail({ items }: { items: Product[] }) {
     <>
       <div className="rail -mx-4 px-4 lg:hidden">
         {items.map((p) => (
-          <div key={p.id} className="rail-item w-[43vw] max-w-[190px]">
+          <div key={p.id} className="rail-item w-[62vw] max-w-[260px]">
             <ProductCard p={p} compact />
           </div>
         ))}
       </div>
-      {/* v1.45.0 — the shop is 96rem wide on a desktop now, so the rail
-          shows a fifth tile from xl and a sixth from 2xl instead of four
-          cards stretched across the width. The extra tiles are in the
-          markup and hidden below their breakpoint, which keeps this one
-          list rather than three. */}
-      <div className="hidden gap-5 lg:grid lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-        {items.slice(0, 6).map((p, i) => (
-          <div key={p.id} className={i >= 5 ? "hidden 2xl:block" : i >= 4 ? "hidden xl:block" : undefined}>
+      <div className="hidden gap-5 lg:grid lg:grid-cols-4">
+        {items.slice(0, 4).map((p) => (
+          <div key={p.id}>
             <ProductCard p={p} />
           </div>
         ))}
@@ -297,14 +367,11 @@ export default function Home() {
   /* "New" = most recently added, which is what the id order means here.
      "Studio picks" = what an admin actually marked Featured. Both are facts
      the shop already holds; neither is a made-up ranking. */
-  const newest = [...all].sort((a, b) => b.id - a.id).slice(0, 6);
-  const picks = all.filter((p) => p.featured === 1).slice(0, 6);
-
-  const TRUST: { icon: IconName; title: string; note: string }[] = [
-    { icon: "truck", title: "Nationwide delivery", note: "Tracked to your door" },
-    { icon: "shield", title: "Premium material", note: "Lightweight & opaque" },
-    { icon: "spark", title: "Direct from ELFIA", note: "No middleman, no markup" },
-  ];
+  /* A sold-out shade can still be found in the shop, but it does not take one
+     of the few places on the front page. */
+  const buyable = sortProducts(all, "featured").filter((p) => !isSoldOut(p));
+  const newest = [...buyable].sort((a, b) => b.id - a.id).slice(0, 6);
+  const picks = buyable.filter((p) => p.featured === 1).slice(0, 6);
 
   /* v1.10.0 — collections come from the portal now, so both the strip and
      the filter chips are derived from the products in hand. A collection
@@ -314,140 +381,119 @@ export default function Home() {
   const chips = categoryChips(all);
 
   const inTab = (p: Product) => tab === "all" || collectionKey(collectionOf(p)) === tab;
-  const shown = all.filter(inTab);
-  const counts = (key: string) => all.filter((p) => key === "all" || collectionKey(collectionOf(p)) === key).length;
+  /* "All" deals one from each collection in turn, so the first screen shows
+     that the shop sells both bawal and shawls. */
+  const shelves = chips.map((c) => buyable.filter((p) => collectionKey(collectionOf(p)) === c.key));
+  const shown = tab !== "all" ? buyable.filter(inTab)
+    : Array.from({ length: Math.max(0, ...shelves.map((s) => s.length)) }, (_, i) => shelves.flatMap((s) => s[i] ?? [])).flat();
+
+  const heroShades = products === null ? null
+    : ((l) => (l.some((p) => p.featured === 1) ? l.filter((p) => p.featured === 1) : l).slice(0, 5))(buyable.filter((p) => p.image_key));
+  const heroFrom = products === null ? null : groups.filter((x) => x.g.key !== "featured").slice(0, 2)
+    .map((x) => ({ label: x.g.label, cents: Math.min(...x.items.map((p) => p.price_cents)) }));
+  const config = useStoreConfig();
+  const counts = (key: string) => buyable.filter((p) => key === "all" || collectionKey(collectionOf(p)) === key).length;
 
   return (
-    <main className="px-4 pt-4 pb-10 sm:px-6 sm:pt-8 lg:px-10">
-      <div className="mx-auto w-full max-w-shop">
-        <Carousel slides={slides} headroom={cutoutHeadroom(portalSlides)} />
-
-        {/* trust strip */}
-        <div className="mt-5 grid grid-cols-3 gap-2.5 sm:gap-4">
-          {TRUST.map((t) => (
-            <div key={t.title} className="flex flex-col items-center gap-1.5 rounded-2xl bg-white px-2 py-3.5 text-center ring-1 ring-elfia-line sm:flex-row sm:gap-3 sm:px-4 sm:text-left lg:px-6 lg:py-4">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-elfia-veil text-elfia-deep">
-                <Icon name={t.icon} size={18} />
-              </span>
-              <span>
-                <span className="block text-[11px] leading-tight font-semibold text-elfia-ink sm:text-[13px] lg:text-sm">{t.title}</span>
-                <span className="mt-0.5 block text-[10px] leading-tight text-elfia-muted sm:text-[11px]">{t.note}</span>
-              </span>
-            </div>
-          ))}
+    <main>
+      {portalSlides.length > 0 ? (
+        <div className="px-4 pt-4 sm:px-6 sm:pt-8 lg:px-10">
+          <div className="mx-auto w-full max-w-shop">
+            <Carousel slides={slides} headroom={cutoutHeadroom(portalSlides)} />
+            <h1 className="mt-8 text-elfia-ink">{STORE.tagline}</h1>
+          </div>
         </div>
+      ) : <Hero shades={heroShades} from={heroFrom} />}
 
-        {/* collections strip */}
-        {groups.length > 0 && (
-          <section className="mt-9">
-            <SectionHeader title="Shop by collection" href="/categories" />
-            <div className="rail -mx-4 px-4 sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-4 sm:px-0 xl:grid-cols-6">
-              {groups.map(({ g, items }) => (
-                <Link key={g.key} href={`/shop?c=${g.key}`}
-                  className="rail-item group flex w-48 items-center gap-3 rounded-2xl bg-white p-2.5 ring-1 ring-elfia-line transition-colors hover:ring-elfia-rose sm:w-auto">
-                  <span className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-elfia-veil">
-                    {items[0]?.image_key && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={imageUrl(items[0].image_key)} alt="" className="h-full w-full object-cover object-top" />
-                    )}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-semibold text-elfia-ink group-hover:text-elfia-deep">{g.label}</span>
-                    <span className="block text-[11px] text-elfia-muted">{items.length} item{items.length === 1 ? "" : "s"}</span>
-                  </span>
-                </Link>
+      <div className="px-4 pb-16 sm:px-6 lg:px-10">
+        <div className="mx-auto w-full max-w-shop">
+          {/* the shades, straight after the hero */}
+          <section className="scroll-mt-28 pt-12 sm:pt-16" id="shop">
+            <SectionHeader title="Find your shade" href="/shop" />
+            {/* The collection tabs (v0.2.0): the coarse Bawal / Shawl split,
+                while /shop does the finer filtering and sorting. */}
+            <div className="flex flex-wrap gap-2" data-testid="category-tabs">
+              {[{ key: "all", label: "All" }, ...chips].map((c) => (
+                <button key={c.key} type="button" aria-pressed={tab === c.key}
+                  className={`h-11 border px-5 text-[15px] font-medium transition-colors ${
+                    tab === c.key ? "border-elfia-deep bg-elfia-deep text-white" : "border-elfia-line text-elfia-body hover:border-elfia-deep"}`}
+                  onClick={() => setTab(c.key)}>
+                  {c.label}
+                  {products && <span className="ml-1.5 text-[13px] opacity-75">{counts(c.key)}</span>}
+                </button>
               ))}
             </div>
-          </section>
-        )}
-
-        {/* ---- the catalog (v1.15.0) ----
-            The CEO asked for a slug customers can reach. A slug nobody can
-            find is a slug nobody visits, and the phone tab bar is full at
-            five — so the entry point is here, on the screen everyone lands
-            on, using the catalog's own cover rather than an icon. */}
-        <section className="mt-9">
-          <Link href="/catalog"
-            className="group flex items-center gap-4 overflow-hidden rounded-2xl border border-elfia-line bg-white p-3 transition-colors hover:border-elfia-rose sm:p-4">
-            <span className="h-24 w-[4.5rem] shrink-0 overflow-hidden rounded-xl bg-elfia-blush ring-1 ring-elfia-line sm:h-28 sm:w-20">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/lookbook/page-1.jpg" alt="" className="h-full w-full object-cover" loading="lazy" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[11px] font-semibold tracking-[0.2em] text-elfia-rose uppercase">The lookbook</span>
-              <span className="mt-1 block text-base font-bold text-elfia-ink group-hover:text-elfia-deep sm:text-lg">
-                ELFIA Catalog
-              </span>
-              <span className="mt-1 block text-xs leading-relaxed text-elfia-muted">
-                Every shade photographed, with sizes and materials. Browse it here or take the PDF.
-              </span>
-            </span>
-            <Icon name="chevron" size={18} className="shrink-0 text-elfia-rose" />
-          </Link>
-        </section>
-
-        {/* new arrivals */}
-        <section className="mt-10">
-          <SectionHeader title="New arrivals" href="/shop" hint="The latest shades into the shop" />
-          {products === null
-            ? <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-4"><CardSkeleton n={4} /></div>
-            : <ProductRail items={newest} />}
-        </section>
-
-        {/* studio picks */}
-        {picks.length > 0 && (
-          <section className="mt-10">
-            <SectionHeader title="Studio picks" href="/shop?c=featured" hint="Hand-picked from the range" />
-            <ProductRail items={picks} />
-          </section>
-        )}
-
-        {/* the catalogue */}
-        <section className="mt-14 scroll-mt-28" id="shop">
-          <div className="text-center">
-            <p className="text-[11px] font-semibold tracking-[0.28em] text-elfia-rose uppercase">The collection</p>
-            <h2 className="mt-2 text-3xl font-bold text-elfia-ink sm:text-4xl">Shop ELFIA</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-elfia-muted">
-              Lightweight, opaque, and easy to style — order direct and we deliver nationwide.
-            </p>
-          </div>
-
-          {/* The collection tabs (v0.2.0) stay on the home page: they are the
-              coarse Bawal / Shawl split, while /shop does the finer filtering
-              and sorting. */}
-          <div className="mt-7 flex flex-wrap justify-center gap-2" data-testid="category-tabs">
-            {[{ key: "all", label: "All" }, ...chips].map((c) => (
-              <button key={c.key} type="button"
-                className={`rounded-full px-5 py-2 text-sm font-medium transition-colors ${
-                  tab === c.key ? "bg-elfia-deep text-white" : "bg-white text-elfia-body ring-1 ring-elfia-line hover:ring-elfia-rose"}`}
-                onClick={() => setTab(c.key)}>
-                {c.label}
-                {products && <span className="ml-1.5 text-[11px] opacity-60">{counts(c.key)}</span>}
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6" data-testid="product-grid">
-            {products === null
-              ? <CardSkeleton n={8} />
-              : shown.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} />)}
-          </div>
-
-          {products !== null && shown.length === 0 && (
-            <p className="mt-12 text-center text-sm text-elfia-muted">
-              Nothing in this collection yet — check back after the next live.
-            </p>
-          )}
-
-          {shown.length > 8 && (
-            <div className="mt-8 text-center">
-              <Link href={tab === "all" ? "/shop" : `/shop?c=${tab}`}
-                className="inline-flex h-12 items-center justify-center rounded-full border border-elfia-line bg-white px-7 text-sm font-semibold text-elfia-deep transition-colors hover:border-elfia-rose">
-                See all {shown.length} products
-              </Link>
+            <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-9 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4" data-testid="product-grid">
+              {products === null
+                ? <CardSkeleton n={8} />
+                : shown.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} />)}
             </div>
+            {products !== null && shown.length === 0 && (
+              <p className="mt-10 text-elfia-body">Nothing to buy here right now. Please check back after the next live.</p>
+            )}
+            {shown.length > 8 && (
+              <Link href={tab === "all" ? "/shop" : `/shop?c=${encodeURIComponent(tab)}`}
+                className="mt-10 flex h-14 items-center justify-center border border-elfia-deep text-base font-semibold text-elfia-deep transition-colors hover:bg-elfia-deep hover:text-white sm:mx-auto sm:w-80">
+                See all {tab === "all" ? all.length : all.filter(inTab).length} shades
+              </Link>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {/* what a buyer wants to know, on the catalogue's mauve */}
+      <section className="bg-elfia-mauve/45 px-4 py-10 sm:px-6 lg:px-10" aria-label="Delivery, payment and returns">
+        <BuyingFacts config={config} className="mx-auto w-full max-w-shop md:grid-cols-3" />
+      </section>
+
+      <div className="px-4 pb-4 sm:px-6 lg:px-10">
+        <div className="mx-auto w-full max-w-shop">
+          {groups.length > 0 && (
+            <section className="pt-14">
+              <SectionHeader title="Shop by collection" href="/categories" />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {groups.map(({ g, items }, n) => {
+                  /* A different face on each tile: Exclusive overlaps the others. */
+                  const faces = items.filter((p) => p.image_key);
+                  const face = faces[n % Math.max(1, faces.length)];
+                  return (
+                    <Link key={g.key} href={`/shop?c=${encodeURIComponent(g.key)}`}
+                      className="group relative flex h-44 items-center overflow-hidden bg-elfia-blush pl-5 sm:h-60">
+                      <span className="relative z-10 max-w-[55%]">
+                        <span className="display block text-3xl text-elfia-ink group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4">{g.label}</span>
+                        <span className="mt-1 block text-[15px] text-elfia-body">{items.length} shade{items.length === 1 ? "" : "s"}</span>
+                      </span>
+                      <span className="absolute top-1/2 right-[-6%] aspect-square h-[88%] -translate-y-1/2 rounded-full bg-elfia-mauve" />
+                      {face && <Photo k={face.image_key!} alt="" sizes="240px" className="absolute right-0 bottom-0 h-full w-auto" />}
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
           )}
-        </section>
+
+          <section className="pt-14">
+            <SectionHeader title="New arrivals" href="/shop" hint="The latest shades into the shop" />
+            {products === null
+              ? <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-4"><CardSkeleton n={4} /></div>
+              : <ProductRail items={newest} />}
+          </section>
+
+          {picks.length > 0 && (
+            <section className="pt-14">
+              <SectionHeader title="Studio picks" href="/shop?c=featured" hint="Hand-picked from the range" />
+              <ProductRail items={picks} />
+            </section>
+          )}
+
+          {/* the catalog (v1.15.0), on its own cloth */}
+          <Link href="/catalog" className="mt-16 flex min-h-64 flex-col items-start justify-center bg-elfia-blush bg-cover bg-center p-6 sm:min-h-80 sm:p-12"
+            style={{ backgroundImage: "url(/brand/satin.webp)" }}>
+            <span className="display block text-4xl text-elfia-ink sm:text-6xl">The ELFIA catalog</span>
+            <span className="mt-3 block max-w-sm text-base text-elfia-ink">Every shade on one page, with today&apos;s prices. Browse it here or open the PDF.</span>
+            <span className="mt-5 inline-flex h-12 items-center border border-elfia-deep px-6 text-[15px] font-semibold text-elfia-deep">Open the catalog</span>
+          </Link>
+        </div>
       </div>
     </main>
   );

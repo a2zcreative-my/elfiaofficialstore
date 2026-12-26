@@ -445,6 +445,9 @@ const prettyCollection = (raw: string): string =>
     ? raw.replace(/\b[a-z]/g, (c) => c.toUpperCase())
     : raw;
 
+/** One product's collection, as it is shown to a customer. */
+export const collectionLabel = (p: Product): string => prettyCollection(collectionOf(p));
+
 export const FEATURED_KEY = "featured";
 
 /** Every collection the live catalogue actually contains, alphabetical, with
@@ -500,7 +503,8 @@ export const sortProducts = (list: Product[], key: SortKey): Product[] => {
     case "price_asc": return out.sort((a, b) => a.price_cents - b.price_cents);
     case "price_desc": return out.sort((a, b) => b.price_cents - a.price_cents);
     case "name": return out.sort((a, b) => splitName(a.name).shade.localeCompare(splitName(b.name).shade));
-    default: return out.sort((a, b) => (b.featured ?? 0) - (a.featured ?? 0) || a.sort - b.sort || a.id - b.id);
+    /* v1.51.0 — a shade nobody can buy goes to the end, still findable. */
+    default: return out.sort((a, b) => Number(isSoldOut(a)) - Number(isSoldOut(b)) || (b.featured ?? 0) - (a.featured ?? 0) || a.sort - b.sort || a.id - b.id);
   }
 };
 
@@ -617,8 +621,8 @@ export const inputClass =
   "h-12 w-full rounded-xl border border-elfia-line bg-white px-3.5 text-sm text-elfia-ink outline-none transition-colors placeholder:text-elfia-muted/70 focus:border-elfia-rose focus:ring-2 focus:ring-elfia-rose/25";
 export const labelClass = "mb-1.5 block text-xs font-medium text-elfia-muted";
 export const btnClass =
-  "inline-flex h-12 items-center justify-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white shadow-sm shadow-elfia-deep/20 transition-colors hover:bg-elfia-deeper disabled:opacity-50";
+  "inline-flex h-12 items-center justify-center bg-elfia-deep px-6 text-sm font-semibold text-white shadow-sm shadow-elfia-deep/20 transition-colors hover:bg-elfia-deeper disabled:opacity-50";
 export const btnGhost =
-  "inline-flex h-12 items-center justify-center rounded-full border border-elfia-line bg-white px-6 text-sm font-semibold text-elfia-body transition-colors hover:border-elfia-rose hover:text-elfia-deep";
+  "inline-flex h-12 items-center justify-center border border-elfia-line bg-white px-6 text-sm font-semibold text-elfia-body transition-colors hover:border-elfia-rose hover:text-elfia-deep";
 /** The white panel every screen is built from. */
 export const cardClass = "rounded-2xl border border-elfia-line bg-white";
