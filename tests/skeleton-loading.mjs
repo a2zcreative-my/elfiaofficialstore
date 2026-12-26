@@ -45,8 +45,11 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+/* fileURLToPath, not .pathname: on Windows that is "/C:/Users/...", which
+   path.join turns into "C:\\C:\\Users\\..." and nothing opens. */
+const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (p) => readFileSync(path.join(root, p), "utf8");
 
 let pass = 0;
@@ -162,7 +165,12 @@ const codeOnly = (src) => src
 /* ---- DEPLOY.bat runs this ---- */
 {
   const bat = read("DEPLOY.bat");
-  ok("DEPLOY.bat runs this guard", /call node tests\\skeleton-loading\.mjs/.test(bat),
+  /* Named outright, or in the list of the loop that has run it since
+     v1.46.3. Commented-out lines do not count. */
+  const live = bat.split(/\r?\n/).filter((l) => !/^\s*(REM\b|::)/i.test(l)).join("\n");
+  const direct = /call node tests\\skeleton-loading\.mjs/.test(live);
+  const looped = /for %%G in \([^)]*\bskeleton-loading\b[^)]*\) do \([\s\S]*?call node tests\\%%G\.mjs/.test(live);
+  ok("DEPLOY.bat runs this guard", direct || looped,
      "a guard that is not in the deploy script is a guard nobody runs");
 }
 
