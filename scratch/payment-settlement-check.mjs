@@ -103,6 +103,18 @@ try {
   o = await order(); a = await pay(o); settleAtBank(a); intents.get(a).order_number = "OTHER"; await callback(o);
   ok("an intent for another order does not settle it", (await row(o)).status === "pending_payment");
 
+  console.log("\nevery shape `attempts` may arrive in");
+  for (const [name, attempts] of [
+    ["a list", [{ transaction_id: "trx_1", status: 3 }]], ["one object", { transaction_id: "trx_1", status: 3 }],
+    ["null", null], ["missing", undefined], ["a list holding null", [null]],
+  ]) {
+    o = await order(); a = await pay(o); settleAtBank(a); intents.get(a).attempts = attempts; await callback(o);
+    ok(`${name}: the payment is credited`, (await row(o)).status === "paid", (await row(o)).status);
+  }
+  o = await order(); a = await pay(o); intents.get(a).status = "unpaid";
+  intents.get(a).attempts = { transaction_id: "trx_1", status: 2 }; await callback(o);
+  ok("a failed attempt is still not a payment", (await row(o)).status === "pending_payment");
+
   console.log("\nPay pressed twice");
   o = await order(); a = await pay(o); b = await pay(o); settleAtBank(a); await callback(o);
   ok("paying on the FIRST page is credited by the callback", a !== b && (await row(o)).status === "paid");
