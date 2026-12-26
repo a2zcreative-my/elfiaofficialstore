@@ -27,7 +27,7 @@
 import pkg from "../../package.json";
 import {
   bayarcashCallbackOk, bayarcashCheck, bayarcashConfigured, bayarcashCreateIntent,
-  bayarcashFailureHint, bayarcashFetchIntent, bayarcashPaidFor, bayarcashReady,
+  bayarcashFailureHint, bayarcashPaidFor, bayarcashReady,
   bayarcashSignatureConfigured, readCallbackFields, storeUrl,
 } from "./bayarcash";
 import {
@@ -212,6 +212,83 @@ async function logPaymentRefusal(env: Env, ref: string, why: string): Promise<vo
   const line = `${new Date().toISOString()} · ${ref} · ${why}`;
   console.error(`bayarcash refused: ${line}`);
   await setState(env, "last_payment_refusal", line).catch(() => null);
+}
+
+/** The part of an order that settling a payment needs. */
+interface PayableOrder { id: number; order_number: string; total_cents: number; status: string; bill_id?: string | null }
+
+/** v1.49.0 — every payment intent this shop raised for an order, newest
+    first. bill_id alone holds only the last one, so a customer who pressed
+    Pay twice and paid on the FIRST page was never credited. The cap keeps
+    one request inside Cloudflare's subrequest limit. */
+async function intentsOf(env: Env, o: PayableOrder): Promise<string[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT intent_id FROM payment_intents WHERE order_id = ?1 ORDER BY rowid DESC LIMIT 20`,
+  ).bind(o.id).all<{ intent_id: string }>()
+    .catch(() => ({ results: [] as { intent_id: string }[] })); // pre-0019: bill_id alone
+  return [...new Set([...(o.bill_id ? [o.bill_id] : []), ...results.map((r) => r.intent_id)])];
+}
+
+/** v1.49.0 — money that needs a person: written on the order itself (admin
+    notes) as well as in sync_state, whose single line the next refusal
+    overwrites. Once per order and reason, however often the gateway calls. */
+async function flagPayment(env: Env, o: PayableOrder, marker: string, detail: string): Promise<void> {
+  const upd = await env.DB.prepare(
+    `UPDATE orders SET admin_notes = ?1 || CASE WHEN COALESCE(admin_notes, '') = '' THEN '' ELSE char(10) || admin_notes END,
+            updated_at = datetime('now')
+     WHERE id = ?2 AND instr(COALESCE(admin_notes, ''), ?3) = 0`,
+  ).bind(`${marker} ${detail}`, o.id, marker).run();
+  if (upd.meta.changes > 0) await logPaymentRefusal(env, `order ${o.order_number}`, `${marker} ${detail}`);
+}
+
+/**
+ * v1.49.0 — the ONE place online money settles an order, used by the gateway
+ * callback and by the customer's own verify check.
+ *
+ * Every intent we raised for the order is re-read from Bayarcash, and each
+ * must pass bayarcashPaidFor: paid, this order's number, the full amount.
+ * The order moves only if it is still unpaid at the moment of the write.
+ * Money that cannot move it — the order was cancelled, or was already paid —
+ * is flagged for a refund decision instead of being dropped.
+ */
+async function settlePayment(env: Env, o: PayableOrder): Promise<{ status: string; paid: boolean; bill: boolean }> {
+  const intents = await intentsOf(env, o);
+  const checks = await Promise.all(intents.map(async (id) =>
+    ({ id, r: await bayarcashPaidFor(env, id, o.total_cents, o.order_number) })));
+  const paid: string[] = [];
+  for (const { id, r } of checks) {
+    if (r.ok) paid.push(id);
+    else if (r.why !== "not paid") await logPaymentRefusal(env, `order ${o.order_number} intent ${id}`, r.why);
+  }
+
+  let settled = false;
+  if (paid.length > 0) {
+    const upd = await env.DB.prepare(
+      `UPDATE orders SET status = 'paid', payment_method = 'fpx', updated_at = datetime('now')
+       WHERE id = ?1 AND status IN ('pending_payment', 'payment_review')`,
+    ).bind(o.id).run();
+    settled = upd.meta.changes > 0;
+    if (settled) await recordOrderEvent(env, o.id, "paid", "Paid online (FPX) — confirmed with the bank");
+  }
+
+  /* Read again: the order may have moved while Bayarcash was answering. */
+  const now = await env.DB.prepare(`SELECT status, payment_method FROM orders WHERE id = ?1`)
+    .bind(o.id).first<{ status: string; payment_method: string | null }>();
+  const status = now?.status ?? o.status;
+  if (status === "cancelled") {
+    if (paid.length > 0) {
+      await flagPayment(env, o, "[PAID AFTER CANCEL]",
+        `Online payment ${paid.join(", ")} arrived but this order is cancelled and its stock was released. Refund it or place the order again.`);
+    }
+  } else if (paid.length > (now?.payment_method === "fpx" ? 1 : 0)) {
+    await flagPayment(env, o, "[POSSIBLE DOUBLE PAYMENT]",
+      `Online payments ${paid.join(", ")} against an order already marked paid (${now?.payment_method ?? "unknown method"}). Check whether one needs refunding.`);
+  }
+  return {
+    status,
+    paid: settled || ["paid", "shipped", "completed"].includes(status),
+    bill: intents.length > 0,
+  };
 }
 
 /** v1.40.0 (security audit ST1) — 5 MB, counted on the bytes we received. */
@@ -444,6 +521,20 @@ async function applyOrderAction(
   if (!mv.from.includes(o.status)) {
     return err("invalid_input", `Cannot ${action} an order that is ${o.status}. Paid orders are refunded manually (WhatsApp), never silently cancelled.`, 409);
   }
+  const tracking = action === "ship" ? str(body?.tracking_no, 60) : null;
+  const courierKey = action === "ship" ? str(body?.tracking_courier, 20) : null;
+  const courier = courierKey && COURIERS[courierKey] ? courierKey : null;
+  /* v1.49.0 — CLAIM THE MOVE FIRST, as releaseExpiredOrders does. The status
+     checked above was read earlier; a payment landing since then must not be
+     overwritten, and stock must only return if THIS call cancelled. */
+  const claim = await env.DB.prepare(
+    `UPDATE orders SET status = ?1, payment_method = COALESCE(payment_method, ?2),
+            tracking_no = COALESCE(?3, tracking_no), updated_at = datetime('now')
+     WHERE id = ?4 AND status IN (${mv.from.map((_, i) => `?${i + 5}`).join(",")})`,
+  ).bind(mv.to, action === "confirm_paid" ? "bank_transfer" : null, tracking, o.id, ...mv.from).run();
+  if (claim.meta.changes === 0) {
+    return err("conflict", "This order changed a moment ago — it may just have been paid. Refresh and look again.", 409);
+  }
   if (action === "cancel") {
     /* The order never got paid — its reservation goes back on the shelf.
        `track_stock = 1` mirrors checkout: an always-available line never
@@ -470,13 +561,6 @@ async function applyOrderAction(
     );
     ctx.waitUntil(flushStockEvents(env).then(() => undefined));
   }
-  const tracking = action === "ship" ? str(body?.tracking_no, 60) : null;
-  const courierKey = action === "ship" ? str(body?.tracking_courier, 20) : null;
-  const courier = courierKey && COURIERS[courierKey] ? courierKey : null;
-  await env.DB.prepare(
-    `UPDATE orders SET status = ?1, payment_method = COALESCE(payment_method, ?2),
-            tracking_no = COALESCE(?3, tracking_no), updated_at = datetime('now') WHERE id = ?4`,
-  ).bind(mv.to, action === "confirm_paid" ? "bank_transfer" : null, tracking, o.id).run();
   if (courier) {
     await env.DB.prepare(`UPDATE orders SET tracking_courier = ?1 WHERE id = ?2`)
       .bind(courier, o.id).run().catch(() => null); // pre-0009
@@ -556,7 +640,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const probe = async (q: string): Promise<boolean> => {
         try { await env.DB.prepare(q).first(); return true; } catch { return false; }
       };
-      const [accounts, progress, syncReady, traffic, consent, portalProducts, saleSlides, framing, slideZoom, cutout, flashSale] = await Promise.all([
+      const [accounts, progress, syncReady, traffic, consent, portalProducts, saleSlides, framing, slideZoom, cutout, flashSale, payIntents] = await Promise.all([
         table("customers"), table("order_events"), table("stock_events"), table("traffic_hits"),
         probe("SELECT marketing_consent_at FROM customers LIMIT 1"),
         probe("SELECT portal_pending FROM products LIMIT 1"),
@@ -565,8 +649,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         probe("SELECT zoom FROM portal_slides LIMIT 1"),
         probe("SELECT cutout_key FROM portal_slides LIMIT 1"),
         probe("SELECT flash_until FROM products LIMIT 1"),
+        table("payment_intents"),
       ]);
-      const migrationsCurrent = accounts && progress && syncReady && traffic && consent && portalProducts && saleSlides && framing && slideZoom && cutout && flashSale;
+      const migrationsCurrent = accounts && progress && syncReady && traffic && consent && portalProducts && saleSlides && framing && slideZoom && cutout && flashSale && payIntents;
       const cfg = await storeConfig(env);
       return json({
         ok: db && migrationsCurrent, version: VERSION, db, r2,
@@ -585,6 +670,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
             ...(slideZoom ? [] : ["slide_zoom (0016 — the portal cannot zoom a carousel photo out)"]),
             ...(cutout ? [] : ["slide_cutout (0017 — the carousel cannot show a cut-out model)"]),
             ...(flashSale ? [] : ["flash_sale (0018 — the Flash Sale pill will not appear)"]),
+            ...(payIntents ? [] : ["payment_intents (0019 — paying on an earlier payment page will not be credited)"]),
           ],
         }),
         admin_key_configured: Boolean(env.ADMIN_KEY),
@@ -1264,6 +1350,8 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         ...check,
         last_gateway_error: st.last_gateway_error ?? null,
         last_gateway_hint: st.last_gateway_hint ?? null,
+        /* v1.49.0 — money that arrived and could not be credited. */
+        last_payment_refusal: st.last_payment_refusal ?? null,
         signature_key_set: bayarcashSignatureConfigured(env),
         gateway: "bayarcash",
         /* v1.42.0 — where the payers are standing. A bank refusing an app's
@@ -1627,9 +1715,16 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       // admin endpoint below can read it back.
       const key = `receipts/${o.id}-${Date.now()}.${okTypes[ct]}`;
       await env.MEDIA.put(key, fileBytes, { httpMetadata: { contentType: ct } });
-      await env.DB.prepare(
-        `UPDATE orders SET receipt_key = ?1, status = 'payment_review', updated_at = datetime('now') WHERE id = ?2`,
+      const kept = await env.DB.prepare(
+        `UPDATE orders SET receipt_key = ?1, status = 'payment_review', updated_at = datetime('now')
+         WHERE id = ?2 AND status IN ('pending_payment', 'payment_review')`,
       ).bind(key, o.id).run();
+      /* v1.49.0 — paid or cancelled while the file was uploading: a receipt
+         must not drag the order back to unpaid. */
+      if (kept.meta.changes === 0) {
+        await env.MEDIA.delete(key).catch(() => null);
+        return err("invalid_input", "This order has just been updated — refresh the page", 409);
+      }
       await recordOrderEvent(env, o.id, "payment_review", "Receipt uploaded — we are checking it");
       return json({ ok: true }, 201);
     }
@@ -1696,13 +1791,20 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
           "Online banking isn't going through at the moment — please pay by bank transfer below. Your order and its prices are unchanged.",
           502);
       }
-      /* Remember which payment intent belongs to this order. The column is
-         still called bill_id (its Billplz name; a rename is a migration for
-         no gain) and now holds the Bayarcash intent id "pi_...". The
-         callback and the verify route settle the order by re-reading THAT
-         intent, never by anything the caller sent. */
-      await env.DB.prepare(`UPDATE orders SET bill_id = ?1, updated_at = datetime('now') WHERE id = ?2`)
-        .bind(bill.id, o.id).run().catch(() => null);
+      /* v1.49.0 — remember EVERY intent, not only the newest: the customer
+         may still pay on a page an earlier press opened. bill_id (its Billplz
+         name) keeps the latest. If neither write lands, the customer must not
+         be sent to pay: nothing could ever match that money to the order. */
+      const kept = await Promise.all([
+        env.DB.prepare(`INSERT OR IGNORE INTO payment_intents (intent_id, order_id) VALUES (?1, ?2)`)
+          .bind(bill.id, o.id).run().then(() => true, () => false),
+        env.DB.prepare(`UPDATE orders SET bill_id = ?1, updated_at = datetime('now') WHERE id = ?2`)
+          .bind(bill.id, o.id).run().then(() => true, () => false),
+      ]);
+      if (!kept.includes(true)) {
+        await logPaymentRefusal(env, `order ${o.order_number}`, `could not save payment intent ${bill.id}; customer not sent to pay`);
+        return err("gateway_error", "Online banking isn't going through at the moment — please pay by bank transfer below.", 502);
+      }
       return json({ url: bill.url });
     }
 
@@ -1717,34 +1819,14 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     if (verifyMatch && method === "POST") {
       const o = await env.DB.prepare(`SELECT * FROM orders WHERE token = ?1`).bind(verifyMatch[1]).first<OrderRow & { bill_id?: string | null }>();
       if (!o) return err("not_found", "Order not found", 404);
-      if (o.status !== "pending_payment" && o.status !== "payment_review") {
-        return json({ status: o.status, paid: o.status !== "cancelled" });
+      if (o.status !== "pending_payment" && o.status !== "payment_review" && o.status !== "cancelled") {
+        return json({ status: o.status, paid: true });
       }
-      /* v1.14.0 — `bill` tells the page whether there is anything to wait
-         FOR. No bill was ever created for this order, so no payment can be
-         in flight, and polling for thirty seconds would only delay telling
-         the customer the truth. */
-      if (!bayarcashConfigured(env) || !o.bill_id) return json({ status: o.status, paid: false, bill: false });
-      /* v1.39.0 — the same three questions the callback asks: paid, for THIS
-         order's exact amount, for THIS order's number. The intent id comes
-         from the order row here, so it is already bound to the order; the
-         amount check is what stops an intent that was edited or reused. */
-      const settledNow = await bayarcashPaidFor(env, o.bill_id, o.total_cents, o.order_number);
-      if (settledNow.ok) {
-        const upd = await env.DB.prepare(
-          `UPDATE orders SET status = 'paid', payment_method = 'fpx', updated_at = datetime('now')
-           WHERE id = ?1 AND status IN ('pending_payment', 'payment_review')`,
-        ).bind(o.id).run();
-        if (upd.meta.changes > 0) {
-          await recordOrderEvent(env, o.id, "paid", "Paid online (FPX) — confirmed with the bank");
-        }
-        return json({ status: "paid", paid: true });
-      }
-      if (settledNow.why !== "not paid") console.error(`verify-payment refused intent ${o.bill_id}: ${settledNow.why}`);
-      /* An intent exists and Bayarcash has not (yet) said it is paid. The page
-         keeps polling on this answer, because this is the one case where
-         waiting is the right thing to do. */
-      return json({ status: o.status, paid: false, bill: true });
+      /* `bill` tells the page whether there is anything to wait FOR: with no
+         intent ever raised, no payment can be in flight. A cancelled order is
+         still asked about, so money that arrived late is flagged. */
+      if (!bayarcashConfigured(env)) return json({ status: o.status, paid: false, bill: false });
+      return json(await settlePayment(env, o));
     }
 
     if (path === "/payments/bayarcash/callback" && method === "POST") {
@@ -1768,57 +1850,24 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const trx = (fields.transaction_id ?? "").trim();
       if (!orderNumber) return json({ ok: true });
 
-      /* LOCK 2 — BAYARCASH decides which order. The callback's order_number
-         locates the row and nothing more; what settles it is the payment
-         intent the shop itself created for that row (bill_id), re-read over
-         our token, whose own order_number and amount are then compared.
-         A forged callback can therefore name any order it likes and still
-         only ever move an order whose own intent Bayarcash says is paid. */
+      /* LOCKS 2 and 3 live in settlePayment. The callback's order_number only
+         LOCATES the row; what settles it is a payment intent the shop itself
+         raised for that row, re-read over our token: paid, for this order's
+         number, in full. A forged callback can name any order it likes and
+         still only move one whose own intent Bayarcash says is paid.
+         Settled and cancelled orders go through too, so a second or late
+         payment is flagged rather than dropped. A database failure throws:
+         Bayarcash retries on a non-2xx, and that retry is worth having. */
       const o = await env.DB.prepare(
         `SELECT id, order_number, total_cents, status, bill_id FROM orders WHERE order_number = ?1`,
-      ).bind(orderNumber)
-        .first<{ id: number; order_number: string; total_cents: number; status: string; bill_id: string | null }>()
-        .catch(() => null);
+      ).bind(orderNumber).first<PayableOrder>();
       if (!o) {
         await logPaymentRefusal(env, `trx ${trx || "?"}`, `no order numbered ${orderNumber}`);
         return json({ ok: true });
       }
-      if (o.status !== "pending_payment" && o.status !== "payment_review") return json({ ok: true });
-      if (!o.bill_id) {
+      const settled = await settlePayment(env, o);
+      if (!settled.bill) {
         await logPaymentRefusal(env, `trx ${trx || "?"}`, `order ${o.order_number} has no payment intent of ours`);
-        return json({ ok: true });
-      }
-      const intent = await bayarcashFetchIntent(env, o.bill_id);
-      if (!intent) {
-        await logPaymentRefusal(env, `intent ${o.bill_id}`, "bayarcash gave no answer for this payment intent");
-        return json({ ok: true });
-      }
-
-      /* LOCK 3 — the money. Paid, in full, for this order's number. Read off
-         the SAME intent record LOCK 2 used, so no second fetch can disagree
-         with the one that chose the order. Bayarcash also calls back for
-         failed and pending attempts (status 1, 2, 4); those simply leave the
-         order waiting. */
-      if (!intent.paid) return json({ ok: true });
-      if (intent.order_number !== null && intent.order_number !== o.order_number) {
-        await logPaymentRefusal(env, `intent ${o.bill_id}`, `intent is for order ${intent.order_number}, callback named ${o.order_number}`);
-        return json({ ok: true });
-      }
-      if (intent.amount_cents === null || intent.amount_cents < o.total_cents) {
-        /* Not an error to Bayarcash — it retries on non-2xx, and a retry
-           cannot change any of these answers. Written down, because an order
-           that was paid and NOT accepted is a customer on the phone. */
-        await logPaymentRefusal(env, `intent ${o.bill_id}`,
-          `settled ${intent.amount_cents ?? "?"} < order ${o.order_number} total ${o.total_cents}`);
-        return json({ ok: true });
-      }
-
-      const res = await env.DB.prepare(
-        `UPDATE orders SET status = 'paid', payment_method = 'fpx', updated_at = datetime('now')
-         WHERE id = ?1 AND status IN ('pending_payment', 'payment_review')`,
-      ).bind(o.id).run().catch(() => null);
-      if (res && res.meta.changes > 0) {
-        await recordOrderEvent(env, o.id, "paid", "Paid online (FPX) — confirmed with the bank");
       }
       return json({ ok: true });
     }

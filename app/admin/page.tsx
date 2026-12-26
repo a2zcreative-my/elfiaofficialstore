@@ -399,6 +399,11 @@ export default function Admin() {
                     {/* Malaysian time — the Worker stores UTC, and an eight-hour lie about
                         when an order arrived is worth avoiding. */}
                     <p className="mt-1 text-xs text-stone-500">{fmtWhen(o.created_at)} · {o.phone}</p>
+                    {/* v1.49.0 — a payment that needs a refund decision must be seen
+                        without opening the order. */}
+                    {o.admin_notes && (
+                      <p className="mt-1 whitespace-pre-line text-xs font-medium text-red-700">{o.admin_notes}</p>
+                    )}
                     {openOrder === o.id && (
                       <div className="mt-3 border-t border-stone-100 pt-3 text-sm">
                         {items.map((it, i) => (
