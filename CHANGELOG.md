@@ -1,3 +1,17 @@
+## v1.53.2 (26-12-2026) — the front photo is there at once
+
+The owner saw the photo at the top of the home page load late on every
+refresh. It waited for the page's code and the product list, behind a grey
+block, and then faded in.
+
+- The photo shown last time goes up while the page is still being read. Prices
+  are never remembered; they come from the live list as before.
+- The product list is asked for at once, which helps a first visit too.
+- The first photo no longer fades in. The next shades still do.
+- The photo no longer jumps down on a phone when the prices arrive.
+
+`app/page.tsx`.
+
 ## v1.53.1 (26-12-2026) — Collections and Catalog match the new cards, bigger heart
 
 The owner found the heart on the new cards too small. It is 26 px instead of

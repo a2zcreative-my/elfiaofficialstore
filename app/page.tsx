@@ -34,7 +34,7 @@ import {
 } from "@/lib/config";
 
 import { useStoreConfig } from "./chrome";
-import { BuyingFacts, CardSkeleton, Icon, Photo, ProductCard, SectionHeader, Skel, useDataRefresh } from "./ui";
+import { BuyingFacts, CardSkeleton, Icon, Photo, ProductCard, SectionHeader, Skel, SkelText, useDataRefresh } from "./ui";
 
 interface Slide {
   image: string; title: string; subtitle: string; href?: string;
@@ -44,6 +44,35 @@ interface Slide {
   position?: string;
   /** v1.9.0 — how far the photo is zoomed in. 1 = every edge visible. */
   scale?: number;
+}
+
+/* v1.53.2 — the owner: "when I reload, the photo appear quite loading". The
+   photo is light, but it had to wait for the page's code and then the product
+   list before anyone asked for it. So this runs while the page is still being
+   read: it asks for the product list at once, and puts up the photo this
+   browser showed here last time. Only the photo is remembered, never a price;
+   the name and price beside it still wait for the live list. It goes up as a
+   style rule: an <img> put in here is thrown out when React takes the page
+   over. */
+const HERO_KEY = "elfia_hero_photo";
+type EarlyWindow = Window & { elfiaProducts?: Promise<ProductList> };
+type ProductList = { products: Product[]; slides?: PortalSlide[] };
+const EARLY = `try{window.elfiaProducts=fetch("/api/v1/products").then(function(r){return r.json()});window.elfiaProducts.catch(function(){})}catch(e){}
+try{var u=localStorage.getItem("${HERO_KEY}");if(u&&u[0]==="/"){u=JSON.stringify(u);var i=new Image();i.fetchPriority="high";i.src=JSON.parse(u);var s=document.createElement("style");s.textContent="#hero-last{background:url("+u+") bottom/contain no-repeat}#hero-last~.hero-wait{display:none}";document.head.appendChild(s)}}catch(e){}`;
+
+function rememberHero(img: HTMLImageElement) {
+  try {
+    const u = new URL(img.currentSrc);
+    if (u.origin === location.origin) localStorage.setItem(HERO_KEY, u.pathname + u.search);
+  } catch { /* private mode */ }
+}
+
+/** The list EARLY asked for. Handed over once: later refreshes ask again. */
+function takeEarly(): Promise<ProductList> | undefined {
+  const w = window as EarlyWindow;
+  const early = w.elfiaProducts;
+  delete w.elfiaProducts;
+  return early;
 }
 
 function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number }) {
@@ -221,11 +250,14 @@ function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number
 function Hero({ shades, from }: { shades: Product[] | null; from: { label: string; cents: number }[] | null }) {
   const [idx, setIdx] = useState(0);
   const [auto, setAuto] = useState(true);
+  /* The first photo is simply there; only the ones that take its place fade in. */
+  const [moved, setMoved] = useState(false);
+  const [ready, setReady] = useState(false);
   const held = useRef(false);
   const n = shades?.length ?? 0;
   useEffect(() => {
     if (n < 2 || !auto || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => { if (!held.current) setIdx((i) => (i + 1) % n); }, 6000);
+    const t = setInterval(() => { if (!held.current) { setMoved(true); setIdx((i) => (i + 1) % n); } }, 6000);
     return () => clearInterval(t);
   }, [n, auto]);
   const p = n ? shades![idx % n]! : null;
@@ -238,7 +270,8 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
       <div className="mx-auto grid w-full max-w-shop grid-cols-1 px-5 sm:px-6 lg:min-h-[36rem] lg:grid-cols-2 lg:px-10 xl:min-h-[40rem]">
         <div className="relative z-10 pt-9 pb-5 lg:self-center lg:py-14">
           <h1 className="!text-[clamp(3.25rem,7.2vw,7rem)] !leading-[0.95] text-elfia-ink">{STORE.tagline}</h1>
-          {from === null ? <Skel className="mt-5 h-5 w-64 max-w-full" /> : (
+          {/* Two lines, as tall as the text: one line made the photo jump on a phone. */}
+          {from === null ? <SkelText lines={2} className="mt-5 flex h-[3.1rem] w-64 max-w-full flex-col justify-around space-y-0" /> : (
             <p className="mt-5 max-w-[24rem] text-lg leading-snug text-elfia-ink">
               {lines.length > 0 ? `${lines.join(". ")}. ` : ""}Order direct from ELFIA.
             </p>
@@ -255,11 +288,15 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
 
         <div className="relative mx-auto aspect-square w-full max-w-md lg:absolute lg:right-[4%] lg:bottom-0 lg:aspect-auto lg:h-full lg:w-[46%] lg:max-w-[42rem]">
           <span className="absolute top-1/2 left-1/2 h-[82%] max-w-full -translate-x-1/2 -translate-y-1/2 rounded-full bg-elfia-mauve" style={{ aspectRatio: 1 }} />
-          {shades === null && <Skel className="absolute bottom-0 left-1/2 h-3/4 w-1/2 -translate-x-1/2" />}
+          {/* Painted by EARLY, before React; gone once the live photo is up. */}
+          {!ready && <div id="hero-last" className="absolute inset-0" aria-hidden />}
+          <script dangerouslySetInnerHTML={{ __html: EARLY }} />
+          {shades === null && <Skel className="hero-wait absolute bottom-0 left-1/2 h-3/4 w-1/2 -translate-x-1/2" />}
           {p && (
             <Link href={`/p?id=${p.id}`} aria-label={`See ${splitName(p.name).shade}, ${fmtRM(p.price_cents)}`} className="absolute inset-0 block">
               <Photo key={p.id} k={p.image_key!} alt="" eager sizes="(min-width: 1024px) 45vw, 100vw"
-                className="animate-reveal absolute inset-0 h-full w-full object-contain object-bottom" />
+                onLoad={(img) => { setReady(true); if (!moved) rememberHero(img); }}
+                className={`${moved ? "animate-reveal " : ""}absolute inset-0 h-full w-full object-contain object-bottom`} />
             </Link>
           )}
           {p && (
@@ -269,7 +306,7 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
                 <span className="block text-sm font-semibold">{fmtRM(p.price_cents)}</span>
               </Link>
               {n > 1 && (
-                <button type="button" onClick={() => { setAuto(false); setIdx((i) => (i + 1) % n); }}
+                <button type="button" onClick={() => { setAuto(false); setMoved(true); setIdx((i) => (i + 1) % n); }}
                   className="flex h-12 items-center gap-1 bg-white px-4 text-sm font-semibold text-elfia-deep hover:bg-elfia-veil">
                   Next shade <Icon name="chevron" size={16} strokeWidth={2} />
                 </button>
@@ -316,9 +353,9 @@ export default function Home() {
      in the portal reaches a page that is already open. */
   const refresh = useDataRefresh();
   useEffect(() => {
-    void fetch("/api/v1/products")
-      .then((r) => r.json())
-      .then((j: { products: Product[]; slides?: PortalSlide[] }) => {
+    const fresh = () => fetch("/api/v1/products").then((r) => r.json() as Promise<ProductList>);
+    void (takeEarly()?.catch(fresh) ?? fresh())
+      .then((j) => {
         setProducts(j.products);
         if (Array.isArray(j.slides)) setPortalSlides(j.slides);
       })
