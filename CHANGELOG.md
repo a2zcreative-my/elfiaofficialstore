@@ -6,7 +6,10 @@ Bayarcash asks for a separate address for each policy. They were all on
 - New pages: /privacy, /terms, /refund and /shipping, linked from the footer.
   /policies stays and lists them, so old links still work.
 - The delivery and return terms, and the bilingual privacy notice, are
-  unchanged. New: the terms page, and cancelling a paid order before it ships.
+  unchanged. New: the terms page; a full refund
+  for a paid order cancelled within 24 hours and before it ships, paid within 3
+  working days; and a choice of replacement, waiting or refund when a paid item
+  cannot be supplied.
 - Corrected: the old page promised 48 hours to pay when the shop holds an order
   for 12, and it listed bank transfer only. The hold time, delivery fee and
   WhatsApp number are now read from the shop's live settings.
