@@ -255,6 +255,76 @@ export function Photo({ k, alt, sizes, className, eager = false }: {
   );
 }
 
+/* v1.51.0 — a phone has no cursor, so the photo at the middle of the screen
+   lights by itself as she scrolls. Only one is lit at a time. In a row of two
+   the left one goes first and the right one next, so every shade has a turn.
+   A photo must hold its place for a moment before it lights: a fast scroll
+   past twenty shades should not flash twenty times. Not with "reduce motion". */
+const spots = new Set<HTMLElement>();
+let lit: HTMLElement | null = null;
+let waiting: HTMLElement | null = null;
+let settle: ReturnType<typeof setTimeout> | undefined;
+let pickFrame = 0;
+
+const selfLit = () =>
+  window.matchMedia("(hover: none)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function shine(el: HTMLElement | null) {
+  clearTimeout(settle);
+  waiting = null;
+  if (lit && lit !== el) delete lit.dataset.lit;
+  lit = el;
+  if (el) el.dataset.lit = "";
+}
+
+function atMiddle(): HTMLElement | null {
+  const h = window.innerHeight, mid = h / 2;
+  const seen = [...spots].map((el) => ({ el, r: el.getBoundingClientRect() }))
+    .filter(({ r }) => r.top < h * 0.65 && r.bottom > h * 0.35 && r.left > -r.width / 2 && r.right < window.innerWidth + r.width / 2);
+  const gap = (r: DOMRect) => Math.abs((r.top + r.bottom) / 2 - mid);
+  const near = seen.reduce<(typeof seen)[number] | null>((a, b) => (a && gap(a.r) <= gap(b.r) ? a : b), null);
+  if (!near) return null;
+  const row = seen.filter(({ r }) => Math.abs(r.top - near.r.top) < 8).sort((a, b) => a.r.left - b.r.left);
+  const passed = Math.min(0.99, Math.max(0, (mid - near.r.top) / near.r.height));
+  return row[Math.floor(passed * row.length)]!.el;
+}
+
+function pick() {
+  cancelAnimationFrame(pickFrame);
+  pickFrame = requestAnimationFrame(() => {
+    if (!selfLit()) return;
+    const next = atMiddle();
+    if (next === lit) { clearTimeout(settle); waiting = null; return; }
+    if (next === waiting && next) return;
+    clearTimeout(settle);
+    waiting = next;
+    settle = setTimeout(() => {
+      /* Back to the middle of the photo, wherever a finger last left it. */
+      next?.querySelectorAll<HTMLElement>(".spot-pool, .spot-shade").forEach((l) => { l.style.transform = ""; });
+      shine(next);
+    }, 120);
+  });
+}
+
+function watch(el: HTMLElement) {
+  if (!spots.size) {
+    /* capture: the sideways rails scroll themselves, and that does not bubble */
+    document.addEventListener("scroll", pick, { passive: true, capture: true });
+    window.addEventListener("resize", pick);
+  }
+  spots.add(el);
+  pick();
+  return () => {
+    spots.delete(el);
+    if (lit === el) shine(null);
+    if (waiting === el) { clearTimeout(settle); waiting = null; }
+    if (!spots.size) {
+      document.removeEventListener("scroll", pick, { capture: true });
+      window.removeEventListener("resize", pick);
+    }
+  };
+}
+
 /** The photo with a light that follows the cursor (styles: .spot in
     globals.css). The owner asked for the spotlight, and for the ELFIA name to
     appear on the wall behind the model with it: that wall is /tile-backdrop,
@@ -270,13 +340,14 @@ export function Spotlight({ k, alt, sizes, eager, dim = false, className = "" }:
   const box = useRef<HTMLDivElement | null>(null);
   const frame = useRef(0);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useEffect(() => (box.current ? watch(box.current) : undefined), [k]);
   const move = (e: PointerEvent) => {
     const { clientX, clientY } = e;
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       const el = box.current;
       if (!el) return;
-      el.dataset.lit = "";
+      shine(el);
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const r = el.getBoundingClientRect();
       for (const layer of el.querySelectorAll<HTMLElement>(".spot-pool, .spot-shade"))
@@ -285,7 +356,9 @@ export function Spotlight({ k, alt, sizes, eager, dim = false, className = "" }:
   };
   const off = () => {
     cancelAnimationFrame(frame.current);
-    if (box.current) delete box.current.dataset.lit;
+    /* On a phone the light stays until another photo reaches the middle. */
+    if (selfLit()) pick();
+    else if (lit === box.current) shine(null);
   };
   if (!k) {
     return <div className={`flex items-center justify-center bg-elfia-blush ${className}`}>

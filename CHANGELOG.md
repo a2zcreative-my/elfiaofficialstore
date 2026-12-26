@@ -11,7 +11,9 @@ an easier way to buy. They chose the "Catalogue" look from three previews.
   fonts are in `app/fonts` and served by the shop.
 - **Spotlight.** `Spotlight` in `app/ui.tsx`. The wall behind the model is the
   backdrop uploaded in the portal, so changing it there changes it here. A
-  finger lights the photo it touches. "Reduce motion" keeps the light still.
+  phone has no cursor, so there the photo nearest the middle of the screen
+  lights by itself, one at a time, and a finger can still move the light.
+  "Reduce motion" keeps the light still and turns the self-lighting off.
 - **Buying.** Add to cart on every card, sold-out shades last, both collections
   on the first screen, and delivery, payment and returns facts on the home,
   product and cart pages. The product page shows cloth and size from the
