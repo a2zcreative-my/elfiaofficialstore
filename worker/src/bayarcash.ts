@@ -275,10 +275,15 @@ export async function bayarcashFetchIntent(env: Env, intentId: string): Promise<
     if (!r.ok) return null;
     const j = (await r.json()) as {
       status?: unknown; amount?: unknown; order_number?: unknown;
-      attempts?: { transaction_id?: unknown; status?: unknown }[];
+      attempts?: unknown;
     };
     const status = typeof j.status === "string" ? j.status : null;
-    const ok = (j.attempts ?? []).find((a) => Number(a.status) === 3);
+    /* v1.49.1 — their reference documents `attempts` as ONE object, not a
+       list. Either is accepted, and anything else is ignored: this only names
+       the transaction, and must never make a paid intent unreadable. */
+    const attempts = (Array.isArray(j.attempts) ? j.attempts : [j.attempts]) as
+      ({ transaction_id?: unknown; status?: unknown } | null | undefined)[];
+    const ok = attempts.find((a) => Number(a?.status) === 3);
     return {
       paid: status === "paid",
       amount_cents: toCents(j.amount),

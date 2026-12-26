@@ -1,3 +1,13 @@
+## v1.49.1 (26-12-2026) — a paid order must not depend on the shape of `attempts`
+
+Bayarcash's API reference describes `attempts` on a payment intent as one
+object. The shop read it as a list, so that shape threw, the intent counted as
+"no answer", and a customer who had paid would have stayed on "Awaiting
+payment". Found by reading their reference, before online payment was switched
+on. Either shape is now accepted, and an unknown one is ignored.
+
+`worker/src/bayarcash.ts`, `scratch/payment-settlement-check.mjs`.
+
 ## v1.49.0 (26-12-2026) — no online payment is lost, and none is overwritten
 
 Three gaps, found by reading the code rather than from a customer report:
