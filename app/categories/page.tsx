@@ -13,9 +13,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { collectionsOf, fmtRM, imageUrl, type Product } from "@/lib/config";
+import { collectionsOf, fmtRM, type Product } from "@/lib/config";
 
-import { EmptyState, Icon, Skel, useDataRefresh } from "./../ui";
+import { EmptyState, Icon, Photo, Skel, useDataRefresh } from "./../ui";
 
 export default function CategoriesPage() {
   const [products, setProducts] = useState<Product[] | null>(null);
@@ -46,7 +46,7 @@ export default function CategoriesPage() {
                 Pilih koleksi kegemaran anda
               </h1>
               <p className="mt-1.5 text-sm text-elfia-body">
-                Browse the ELFIA range by the way it is worn — plain, printed, or long-cut.
+                Choose a collection to see every shade in it.
               </p>
             </div>
             <div className="hidden h-24 w-20 shrink-0 overflow-hidden rounded-2xl sm:block">
@@ -64,7 +64,7 @@ export default function CategoriesPage() {
               the list's margin made the page jump 20px when data landed.) */}
           {products === null && Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="flex items-center gap-3.5 rounded-2xl border border-elfia-line bg-white p-3" aria-busy="true">
-              <Skel className="h-16 w-16 shrink-0 rounded-xl" />
+              <Skel className="h-24 w-24 shrink-0 rounded-full" />
               <div className="min-w-0 flex-1">
                 <Skel className="h-4 w-1/3" />
                 <Skel className="mt-2 h-3 w-2/3" />
@@ -76,15 +76,14 @@ export default function CategoriesPage() {
           {rows.map(({ g, items }) => (
             <Link key={g.key} href={`/shop?c=${g.key}`}
               className="group flex items-center gap-3.5 rounded-2xl border border-elfia-line bg-white p-3 transition-colors hover:border-elfia-rose">
-              <span className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-elfia-veil">
+              <span className="h-24 w-24 shrink-0 overflow-hidden rounded-full bg-elfia-mauve">
                 {items[0]?.image_key && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={imageUrl(items[0].image_key)} alt="" className="h-full w-full object-cover object-top" />
+                  <Photo k={items[0].image_key} alt="" sizes="120px" className="h-full w-full object-cover object-top" />
                 )}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
-                  <span className="truncate font-semibold text-elfia-ink group-hover:text-elfia-deep">{g.label}</span>
+                  <span className="display truncate text-2xl text-elfia-ink group-hover:text-elfia-deep">{g.label}</span>
                   {g.key === "featured" && (
                     <span className="shrink-0 rounded-full bg-elfia-gold/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-elfia-gold uppercase">
                       Pick
@@ -95,7 +94,7 @@ export default function CategoriesPage() {
                     blurb, and inventing one for it would be the shop putting
                     words in her mouth. The count line below says enough. */}
                 {g.blurb && <span className="mt-0.5 block truncate text-xs text-elfia-muted">{g.blurb}</span>}
-                <span className="mt-1 block text-xs text-elfia-body">
+                <span className="mt-1 block text-[15px] text-elfia-body">
                   {items.length} item{items.length === 1 ? "" : "s"} · from <span className="font-semibold text-elfia-deep">{fmtRM(from(items))}</span>
                 </span>
               </span>
@@ -112,10 +111,10 @@ export default function CategoriesPage() {
           </div>
         )}
 
-        {products === null && <Skel className="mt-5 h-12 w-full rounded-full" />}
+        {products === null && <Skel className="mt-5 h-12 w-full" />}
         {rows.length > 0 && (
           <Link href="/shop"
-            className="mt-5 flex h-12 w-full items-center justify-center rounded-full border border-elfia-line bg-white text-sm font-semibold text-elfia-deep transition-colors hover:border-elfia-rose">
+            className="mt-5 flex h-12 w-full items-center justify-center border border-elfia-line bg-white text-sm font-semibold text-elfia-deep transition-colors hover:border-elfia-rose">
             Browse everything ({all.length})
           </Link>
         )}

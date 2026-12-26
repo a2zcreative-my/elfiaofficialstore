@@ -142,7 +142,7 @@ function MethodRow({ id, checked, onSelect, title, note, badge, children }: {
     <div className={`rounded-2xl border transition-colors ${checked ? "border-elfia-rose bg-elfia-veil/50" : "border-elfia-line bg-white"}`}>
       <label className="flex cursor-pointer items-start gap-3 p-4">
         <input type="radio" name="pay-method" value={id} checked={checked} onChange={onSelect}
-          className="mt-0.5 h-4 w-4 shrink-0 accent-[#7a2648]" />
+          className="mt-0.5 h-4 w-4 shrink-0 accent-elfia-deep" />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-elfia-ink">{title}</span>

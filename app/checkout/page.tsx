@@ -19,11 +19,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import {
-  btnClass, clearDraft, fmtRM, imageUrl, inputClass, labelClass, readCart, readDraft, rememberOrder,
+  btnClass, clearDraft, fmtRM, inputClass, labelClass, readCart, readDraft, rememberOrder,
   splitName, writeCart, writeDraft, type Account, type CartLine, type Product, type StoreConfig,
 } from "@/lib/config";
 
-import { Icon, Skel } from "./../ui";
+import { Icon, Photo, Skel } from "./../ui";
 
 export default function Checkout() {
   const router = useRouter();
@@ -187,7 +187,7 @@ export default function Checkout() {
             </label>
             <label className="flex items-start gap-2.5 rounded-xl bg-elfia-cream px-3 py-2.5">
               <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-[#7a2648]" />
+                className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-elfia-deep" />
               <span className="text-xs leading-relaxed text-elfia-body">
                 I agree to receive news and promotions from ELFIA by WhatsApp or email.
                 Optional — you can withdraw anytime. <span className="text-elfia-muted">/ Saya bersetuju menerima berita dan promosi daripada ELFIA. Pilihan — boleh ditarik balik bila-bila masa.</span>
@@ -224,8 +224,7 @@ export default function Checkout() {
                 <div key={line.id} className="flex items-center gap-2.5">
                   <span className="h-12 w-10 shrink-0 overflow-hidden rounded-lg bg-elfia-veil">
                     {product.image_key && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={imageUrl(product.image_key)} alt="" className="h-full w-full object-cover object-top" />
+                      <Photo k={product.image_key} alt="" sizes="60px" className="h-full w-full object-cover object-top" />
                     )}
                   </span>
                   <span className="min-w-0 flex-1">

@@ -1,33 +1,43 @@
 @import "tailwindcss";
 
-/* ELFIA OFFICIAL STORE — blush + deep rose.
+/* ELFIA OFFICIAL STORE — the printed catalogue, on a screen.
    This is ELFIA's OWN system: no other company's identity appears anywhere in
    this project (tests/brand-isolation.mjs enforces it).
 
-   v1.4.0 — the CEO showed a blush-toned app layout and asked for the store to
-   look like it on a phone AND stay a proper web shop on a desktop. Every
-   colour the storefront uses is now a token here, so the palette is changed
-   in ONE place instead of hunting hex codes through fourteen files. */
+   v1.51.0 — the owner asked for the shop to look like ELFIA and chose the
+   "Catalogue" look: the logo's oxblood ink, the catalogue's linen ground, its
+   mauve labels, and the circle it prints behind every model. The token names
+   are unchanged since v1.4.0, so every page follows from this one place. */
 
 @theme {
   /* Surfaces */
-  --color-elfia-cream: #fcf5f3; /* page background */
-  --color-elfia-blush: #f7e7e3; /* soft panels, chips, hero wash */
-  --color-elfia-veil: #fdeeea; /* lightest tint, avatars + icon pads */
-  --color-elfia-line: #efe0dc; /* hairlines and card borders */
+  --color-elfia-cream: #f7f0ea; /* linen: page background */
+  --color-elfia-blush: #e9dcd4; /* the wall behind a photo, soft panels */
+  --color-elfia-veil: #f1e6de; /* lightest tint, search box + icon pads */
+  --color-elfia-line: #dfcfc6; /* hairlines and borders */
 
   /* Ink */
-  --color-elfia-ink: #40292f; /* headings */
-  --color-elfia-body: #6b545a; /* body copy */
-  --color-elfia-muted: #9b858a; /* captions, meta */
+  --color-elfia-ink: #330a0f; /* the logo's own colour */
+  --color-elfia-body: #5a383c; /* body copy */
+  --color-elfia-muted: #7a5b5e; /* captions, meta */
 
   /* Brand */
-  --color-elfia-rose: #c08792; /* the soft accent of the range */
-  --color-elfia-deep: #7a2648; /* buttons, prices, active state */
-  --color-elfia-deeper: #8f2e55; /* hover */
-  --color-elfia-gold: #b98a4b; /* member / exclusive marks */
+  --color-elfia-mauve: #cba9bc; /* the catalogue's labels and circles */
+  --color-elfia-rose: #8a5673; /* mauve dark enough for icons and small type */
+  --color-elfia-deep: #330a0f; /* buttons, prices, active state */
+  --color-elfia-deeper: #5c1c28; /* hover */
+  --color-elfia-gold: #7f5a24; /* member / exclusive marks */
 
-  --radius-card: 1.25rem;
+  /* Type: Oranienbaum is the closest open face to the logo's tall, high
+     contrast letters. Both files are served by the shop itself. */
+  --font-display: var(--font-oranienbaum), "Times New Roman", serif;
+  --font-sans: var(--font-hanken), system-ui, sans-serif;
+
+  /* Square corners, like the page of a catalogue. Circles stay circles. */
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-card: 0px;
 
   /* v1.13.0 — the size BOTH floating buttons share (WhatsApp, back-to-top).
      The CEO, 26-08: "WhatsApp button should same size as Arrow button size".
@@ -111,7 +121,7 @@ body {
 }
 /* Floating buttons (WhatsApp, back-to-top) ride just above the bar. */
 @utility bottom-tabbar {
-  bottom: calc(var(--elfia-tabbar, 6rem) + 0.75rem);
+  bottom: calc(var(--elfia-tabbar, 6rem) + var(--elfia-buybar, 0px) + 0.75rem);
 }
 /* v1.12.2 — the SECOND floating button, stacked on the first.
    The CEO, 25-08-2026: "Whatsapp button overlapped with the arrow up
@@ -130,7 +140,7 @@ body {
    into it by hand, which would have gone stale the moment either changed.
    Change --elfia-fab (in @theme, above) and both buttons and the gap follow. */
 @utility bottom-tabbar-2 {
-  bottom: calc(var(--elfia-tabbar, 6rem) + 0.75rem + var(--elfia-fab) + 0.75rem);
+  bottom: calc(var(--elfia-tabbar, 6rem) + var(--elfia-buybar, 0px) + 0.75rem + var(--elfia-fab) + 0.75rem);
 }
 /* A page's own sticky footer (the product buy bar) sits directly on it. */
 @utility above-tabbar {
@@ -164,4 +174,149 @@ body {
 }
 @utility animate-rise {
   animation: elfia-rise 0.35s ease-out both;
+}
+
+/* v1.51.0 — headings wear the display face everywhere. Outside any layer on
+   purpose, so it wins over the font-bold already on fourteen pages. The face
+   has one weight, and a browser's fake bold would clog its thin strokes. */
+main h1,
+main h2,
+.display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+main h1 {
+  font-size: 2rem;
+}
+main h2 {
+  font-size: 1.75rem;
+}
+@media (min-width: 640px) {
+  main h1 {
+    font-size: 2.75rem;
+  }
+  main h2 {
+    font-size: 2.25rem;
+  }
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-elfia-rose);
+  outline-offset: 3px;
+}
+
+/* ---- v1.51.0: the spotlight ----
+   At rest a photo has the catalogue's mauve circle behind the model. Under a
+   cursor the ELFIA wall appears behind her and a light follows the pointer:
+   .spot-pool lights the wall from behind her, .spot-shade dims the edges in
+   front. The shade is clear around the pointer and never darker than 42%, so
+   the scarf is never hidden, and no layer takes a tap.
+
+   Only transform and opacity change, and the big layers are given to the GPU
+   only while lit: a grid of 22 always-ready ones would exhaust a phone. */
+.spot {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-elfia-blush);
+  isolation: isolate;
+}
+.spot > * {
+  pointer-events: none;
+}
+.spot-disc {
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  width: 78%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--color-elfia-mauve);
+  transform: translate(-50%, -50%);
+}
+/* The uploaded wall prints ELFIA low and tone on tone, where the model's head
+   hides it. It is drawn a little taller than the photo and pulled up, with
+   more contrast, so the name reads above her. Badges and the heart sit at the
+   bottom of a photo to leave the name clear. */
+.spot-wall {
+  position: absolute;
+  top: -9%;
+  left: 0;
+  width: 100%;
+  height: 112%;
+  filter: contrast(1.75) brightness(1.12);
+  object-fit: cover;
+  object-position: top;
+  opacity: 0;
+}
+.spot-pool,
+.spot-shade {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 300%;
+  height: 300%;
+  margin: -150% 0 0 -150%;
+  transform: translate(16.7%, 13%); /* the middle, until a pointer moves it */
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.35s,
+    visibility 0s 0.35s;
+}
+.spot-pool {
+  background: radial-gradient(closest-side, rgb(255 250 240 / 0.9) 0, rgb(255 238 221 / 0.6) 14%, rgb(255 236 220 / 0) 36%);
+}
+.spot-shade {
+  background: radial-gradient(closest-side, rgb(38 6 14 / 0) 20%, rgb(38 6 14 / 0.42) 50%);
+}
+.spot-wall {
+  transition: opacity 0.35s;
+}
+.spot-photo {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.spot[data-lit] .spot-wall,
+a:focus-visible .spot-wall {
+  opacity: 1;
+}
+.spot[data-lit] .spot-pool,
+.spot[data-lit] .spot-shade,
+a:focus-visible .spot-pool,
+a:focus-visible .spot-shade {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+  will-change: transform;
+}
+
+/* The order page's Pay button, squared from here: that part of the page is
+   being changed for payments elsewhere, and this keeps out of its way. */
+main button.h-12.w-full.rounded-full {
+  border-radius: 0;
+}
+
+@keyframes elfia-reveal {
+  from {
+    opacity: 0;
+  }
+}
+@utility animate-reveal {
+  animation: elfia-reveal 0.6s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
