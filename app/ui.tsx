@@ -237,21 +237,33 @@ export function FlashPill({ p, compact = false }: { p: Product; compact?: boolea
 
 const light = new Set<string>(LIGHT);
 
-/** A product photo. The portal's originals are about 900 KB each, so where a
-    light copy was made (scratch/make-photos.mjs) that is asked for first. A
-    photo with no copy, or whose copy fails, shows the original. */
+/** v1.52.0 — a light copy made by Cloudflare the first time it is asked for, so
+    a photo added in the portal is light at once and nobody runs anything. Free
+    up to 5,000 a month (a photo at two widths is two); past that Cloudflare
+    sends the original. It needs Transformations switched on for the shop's
+    zone (dashboard: Images). While it is off the address answers 404 and
+    Photo shows the original. */
+const resized = (k: string, width: number) =>
+  `/cdn-cgi/image/width=${width},quality=80,fit=scale-down,format=auto,onerror=redirect${imageUrl(k)}`;
+
+/** A product photo. The portal's originals are about 900 KB each, so a light
+    one is asked for first: the copy shipped with the site where there is one
+    (scratch/make-photos.mjs), otherwise Cloudflare's. If that fails, the
+    original is shown. */
 export function Photo({ k, alt, sizes, className, eager = false }: {
   k: string; alt: string; sizes: string; className?: string; eager?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
-  const small = light.has(k) && !failed;
+  /* Only the shop's own media can be resized; "/collection/…" is a plain file. */
+  const small = !failed && /^products\//.test(k);
   const base = `/photos/${k.split("/").pop()?.replace(/\.\w+$/, "")}`;
+  const at = (width: 400 | 800) => (light.has(k) ? `${base}-${width}.webp` : resized(k, width));
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img key={small ? "light" : "original"} alt={alt} className={className} decoding="async"
       loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined}
-      sizes={small ? sizes : undefined} srcSet={small ? `${base}-400.webp 400w, ${base}-800.webp 800w` : undefined}
-      src={small ? `${base}-800.webp` : imageUrl(k)} onError={small ? () => setFailed(true) : undefined} />
+      sizes={small ? sizes : undefined} srcSet={small ? `${at(400)} 400w, ${at(800)} 800w` : undefined}
+      src={small ? at(800) : imageUrl(k)} onError={small ? () => setFailed(true) : undefined} />
   );
 }
 

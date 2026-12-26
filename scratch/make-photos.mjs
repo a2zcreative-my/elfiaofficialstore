@@ -5,11 +5,9 @@
  * opening the shop downloaded around 20 MB. This makes WebP copies (15-60 KB)
  * that the pages ask for first, and lists them in lib/photos.json.
  *
- * Run it after changing photos in the portal, then commit the result:
+ * Since v1.52.0 this is optional: a photo that is not in the list is resized
+ * by Cloudflare instead (see Photo in app/ui.tsx). To refresh the copies:
  *     node scratch/make-photos.mjs
- *
- * Forgetting is safe: a photo's key changes whenever the photo does, so a new
- * photo is simply not in the list and the original is shown.
  */
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";

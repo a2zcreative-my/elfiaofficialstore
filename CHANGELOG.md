@@ -1,3 +1,17 @@
+## v1.52.0 (26-12-2026) — new product photos load fast by themselves
+
+A photo added in the portal reached the shop at full size, about 900 KB, until
+someone ran a script and committed the result. The shop now asks Cloudflare for
+a light copy of any product photo that has none, so nobody has to do anything.
+
+- **One switch, in Cloudflare.** Images, Transformations, on for the shop's
+  zone. Free up to 5,000 resized pictures a month, with no charge above that.
+- **Nothing can go blank.** With the switch off, or the free amount used up,
+  the original photo is shown as before.
+- The copies shipped with v1.51.0 are still used for the photos they match.
+
+Only `Photo` in `app/ui.tsx` changed: nothing in `worker/`, and no payments.
+
 ## v1.51.0 (26-12-2026) — the shop looks like ELFIA
 
 The owner asked for the shop to look like the ELFIA brand, a spotlight that
