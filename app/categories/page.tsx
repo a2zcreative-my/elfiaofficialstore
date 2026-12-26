@@ -9,13 +9,33 @@
  * and a group with nothing in it is simply not drawn. A shop that lists
  * "Bawal Cotton — 28 items" and then shows an empty shelf costs more trust
  * than it buys.
+ *
+ * v1.53.1 — the owner chose to have this page match the new product cards:
+ * each collection is a large 3:4 photo on the linen, and the last one opens
+ * the whole shop.
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { collectionsOf, fmtRM, type Product } from "@/lib/config";
+import { collectionsOf, fmtRM, isSoldOut, type Product } from "@/lib/config";
 
-import { EmptyState, Icon, Photo, Skel, useDataRefresh } from "./../ui";
+import { EmptyState, Skel, Spotlight, useDataRefresh } from "./../ui";
+
+/** One photo per collection, never the same one twice while there is another
+    to show: ELFIA Exclusive is picked from the Bawal, so taking the first of
+    each drew the same shade side by side. In stock before sold out. */
+function covers(groups: Product[][]): (string | null)[] {
+  const used = new Set<string>();
+  return groups.map((items) => {
+    const keys = [...items].sort((a, b) => Number(isSoldOut(a)) - Number(isSoldOut(b)))
+      .flatMap((p) => (p.image_key ? [p.image_key] : []));
+    const key = keys.find((k) => !used.has(k)) ?? keys[0] ?? null;
+    if (key) used.add(key);
+    return key;
+  });
+}
+
+const GRID = "mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:gap-x-3.5 sm:gap-y-9 lg:grid-cols-4";
 
 export default function CategoriesPage() {
   const [products, setProducts] = useState<Product[] | null>(null);
@@ -34,74 +54,52 @@ export default function CategoriesPage() {
   const all = products ?? [];
   const rows = collectionsOf(all).map((g) => ({ g, items: all.filter(g.match) })).filter((r) => r.items.length > 0);
   const from = (items: Product[]) => Math.min(...items.map((p) => p.price_cents));
+  const cards = [
+    ...rows.map(({ g, items }) => ({ key: g.key, href: `/shop?c=${g.key}`, label: g.label, blurb: g.blurb, items })),
+    { key: "everything", href: "/shop", label: "All shades", blurb: undefined, items: all },
+  ];
+  const photos = covers(cards.map((card) => card.items));
 
   return (
-    <main className="px-4 py-4 sm:px-6 sm:py-8">
-      <div className="mx-auto w-full max-w-3xl">
-        {/* the blush banner from her layout */}
-        <div className="relative overflow-hidden rounded-3xl bg-elfia-blush ring-1 ring-elfia-line">
-          <div className="flex items-center gap-4 p-5 sm:p-7">
-            <div className="min-w-0 flex-1">
-              <h1 className="text-xl leading-tight font-bold text-elfia-ink sm:text-2xl">
-                Pilih koleksi kegemaran anda
-              </h1>
-              <p className="mt-1.5 text-sm text-elfia-body">
-                Choose a collection to see every shade in it.
-              </p>
-            </div>
-            <div className="hidden h-24 w-20 shrink-0 overflow-hidden rounded-2xl sm:block">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/collection/campaign-studio.jpg" alt="" className="h-full w-full object-cover" style={{ objectPosition: "50% 20%" }} />
-            </div>
-          </div>
-        </div>
+    <main className="px-4 py-4 sm:px-6 sm:py-8 lg:px-10">
+      <div className="mx-auto w-full max-w-shop">
+        <h1 className="text-elfia-ink">Pilih koleksi kegemaran anda</h1>
+        <p className="mt-1.5 text-[15px] text-elfia-body">Choose a collection to see every shade in it.</p>
 
-        <div className="mt-5 space-y-3">
-          {/* v1.44.0 — skeleton until the first fetch lands, INSIDE the list
-              it stands in for: the same 16×16 tile, two lines and chevron as
-              a real collection row, so nothing shifts when they arrive. (The
-              old placeholder sat in its own block above an empty list, and
-              the list's margin made the page jump 20px when data landed.) */}
-          {products === null && Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-3.5 rounded-2xl border border-elfia-line bg-white p-3" aria-busy="true">
-              <Skel className="h-24 w-24 shrink-0 rounded-full" />
-              <div className="min-w-0 flex-1">
-                <Skel className="h-4 w-1/3" />
-                <Skel className="mt-2 h-3 w-2/3" />
-                <Skel className="mt-2 h-3 w-1/4" />
+        {/* v1.44.0 — skeleton until the first fetch lands, on the same grid
+            and in the same shape as the cards, so nothing shifts. */}
+        {products === null && (
+          <div className={GRID} aria-busy="true">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i}>
+                <Skel className="aspect-[3/4] w-full" />
+                <Skel className="mt-3 h-6 w-1/2" />
+                <Skel className="mt-2 h-4 w-3/4" />
               </div>
-              <Skel className="h-4 w-4 shrink-0" />
-            </div>
-          ))}
-          {rows.map(({ g, items }) => (
-            <Link key={g.key} href={`/shop?c=${g.key}`}
-              className="group flex items-center gap-3.5 rounded-2xl border border-elfia-line bg-white p-3 transition-colors hover:border-elfia-rose">
-              <span className="h-24 w-24 shrink-0 overflow-hidden rounded-full bg-elfia-mauve">
-                {items[0]?.image_key && (
-                  <Photo k={items[0].image_key} alt="" sizes="120px" className="h-full w-full object-cover object-top" />
-                )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2">
-                  <span className="display truncate text-2xl text-elfia-ink group-hover:text-elfia-deep">{g.label}</span>
-                  {g.key === "featured" && (
-                    <span className="shrink-0 rounded-full bg-elfia-gold/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-elfia-gold uppercase">
-                      Pick
-                    </span>
-                  )}
+            ))}
+          </div>
+        )}
+
+        {rows.length > 0 && (
+          <div className={GRID}>
+            {cards.map(({ key, href, label, blurb, items }, i) => (
+              <Link key={key} href={href} className="group block">
+                <Spotlight k={photos[i] ?? null} alt="" close className="aspect-[3/4]" eager={i < 2}
+                  sizes="(min-width: 1024px) 38vw, 75vw" />
+                <span className="display mt-3 block text-xl leading-tight text-elfia-ink group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4 sm:text-2xl">
+                  {label}
                 </span>
                 {/* v1.10.0 — a collection named in the portal carries no
                     blurb, and inventing one for it would be the shop putting
                     words in her mouth. The count line below says enough. */}
-                {g.blurb && <span className="mt-0.5 block truncate text-xs text-elfia-muted">{g.blurb}</span>}
+                {blurb && <span className="mt-0.5 block text-[13px] text-elfia-muted">{blurb}</span>}
                 <span className="mt-1 block text-[15px] text-elfia-body">
-                  {items.length} item{items.length === 1 ? "" : "s"} · from <span className="font-semibold text-elfia-deep">{fmtRM(from(items))}</span>
+                  {items.length} item{items.length === 1 ? "" : "s"} · from <span className="font-semibold whitespace-nowrap text-elfia-deep">{fmtRM(from(items))}</span>
                 </span>
-              </span>
-              <Icon name="chevron" size={17} className="shrink-0 text-elfia-muted" />
-            </Link>
-          ))}
-        </div>
+              </Link>
+            ))}
+          </div>
+        )}
 
         {products !== null && rows.length === 0 && (
           <div className="mt-5">
@@ -109,14 +107,6 @@ export default function CategoriesPage() {
               note="Products appear here as soon as they are added in the admin."
               cta={{ href: "/shop", label: "Open the shop" }} />
           </div>
-        )}
-
-        {products === null && <Skel className="mt-5 h-12 w-full" />}
-        {rows.length > 0 && (
-          <Link href="/shop"
-            className="mt-5 flex h-12 w-full items-center justify-center border border-elfia-line bg-white text-sm font-semibold text-elfia-deep transition-colors hover:border-elfia-rose">
-            Browse everything ({all.length})
-          </Link>
         )}
       </div>
     </main>

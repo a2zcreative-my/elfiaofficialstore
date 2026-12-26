@@ -175,9 +175,9 @@ export function WishHeart({ id, className = "", plain = false }: { id: number; c
         const now = toggleWish(id);
         if (now) { setBump(true); setTimeout(() => setBump(false), 300); }
       }}
-      className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors ${plain ? "hover:text-elfia-deep" : "bg-white/85 hover:bg-white"} ${
-        on ? "text-elfia-deep" : "text-elfia-muted"} ${className}`}>
-      <svg width="18" height="18" viewBox="0 0 24 24" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
+      className={`flex items-center justify-center rounded-full text-elfia-deep transition-colors ${
+        plain ? "h-12 w-12 hover:text-elfia-rose" : "h-11 w-11 bg-white/85 hover:bg-white"} ${className}`}>
+      <svg width={plain ? 26 : 24} height={plain ? 26 : 24} viewBox="0 0 24 24" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
         fill={on ? "currentColor" : "none"} stroke="currentColor" className={bump ? "animate-pop" : ""} aria-hidden="true">
         <path d="M12 20.5 4.2 13a4.8 4.8 0 0 1 6.8-6.8l1 1 1-1A4.8 4.8 0 0 1 19.8 13Z" />
       </svg>
@@ -482,7 +482,7 @@ export function ProductCard({ p, compact = false, buy = true }: { p: Product; co
             {was && <s className="ml-1.5 text-[13px] font-normal text-elfia-muted">{fmtRM(was)}</s>}
           </span>
         </Link>
-        <WishHeart id={p.id} plain className="-mt-2.5 -mr-3 shrink-0" />
+        <WishHeart id={p.id} plain className="-mt-3 -mr-3 shrink-0" />
       </div>
       {buy && out && (
         <Link href={`/p?id=${p.id}`} className="mt-1 inline-flex min-h-11 items-center self-start text-sm font-semibold text-elfia-deep underline underline-offset-4">

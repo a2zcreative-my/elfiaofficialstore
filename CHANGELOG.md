@@ -1,3 +1,18 @@
+## v1.53.1 (26-12-2026) — Collections and Catalog match the new cards, bigger heart
+
+The owner found the heart on the new cards too small. It is 26 px instead of
+18, in the deep brand colour instead of the pale one, with a 48 px tap area.
+The heart on the product page photo is 24 px. `app/ui.tsx`, `app/p/page.tsx`.
+
+Collections and Catalog still had the old mauve circles. The owner chose to
+have both match the product cards: close 3:4 photos on linen, with the
+spotlight.
+
+- **Collections** is a grid of large photos. No two collections show the same
+  photo while there is another to use, and "All shades" is the last card in
+  place of the "Browse everything" button.
+- **Catalog** keeps its cover, PDF, codes and live prices.
+
 ## v1.53.0 (26-12-2026) — new product cards
 
 The owner asked for product cards in the latest hijab and fashion shop style,
