@@ -112,6 +112,8 @@ export async function hitLimit(
 }
 
 export async function clearLimit(env: Env, bucket: string): Promise<void> {
+  await env.DB.prepare(`DELETE FROM sync_state WHERE key LIKE 'admin_session:%' AND CAST(value AS INTEGER) <= ?1`)
+    .bind(Date.now()).run().catch(() => null);
   await env.DB.prepare(`DELETE FROM rate_limits WHERE bucket = ?1`).bind(bucket).run().catch(() => null);
 }
 
@@ -167,6 +169,55 @@ export function sessionCookie(token: string, url: URL): string {
 export function clearCookie(url: URL): string {
   const secure = url.protocol === "https:" ? " Secure;" : "";
   return `${COOKIE}=; Path=/; HttpOnly;${secure} SameSite=Lax; Max-Age=0`;
+}
+
+/* ---------------------------------------------------------- admin sessions */
+
+/**
+ * v1.49.2 — the session /admin has asked for since v1.4.0.
+ *
+ * The page trades the passcode for a cookie at POST /admin/session, but the
+ * Worker never had that route, so no passcode could sign anyone in.
+ *
+ * The cookie is a random token. sync_state (the key/value table, so no
+ * migration) keeps its hash, its expiry, and a seal made from the token AND
+ * the passcode: changing ADMIN_KEY ends every session, and neither the cookie
+ * nor the database on its own helps anyone guess the passcode.
+ */
+const ADMIN_COOKIE = "elfia_admin";
+const ADMIN_HOURS = 12;
+
+const adminToken = (request: Request): string | null =>
+  (request.headers.get("Cookie") ?? "").match(new RegExp(`(?:^|;\\s*)${ADMIN_COOKIE}=([a-f0-9]{64})(?:;|$)`))?.[1] ?? null;
+const adminRow = async (token: string): Promise<string> => `admin_session:${await sha256Hex(token)}`;
+const adminSeal = (token: string, passcode: string): Promise<string> => sha256Hex(`${token}:${passcode}`);
+
+export async function createAdminSession(env: Env): Promise<string> {
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+  await env.DB.prepare(`INSERT INTO sync_state (key, value) VALUES (?1, ?2)`)
+    .bind(await adminRow(token), `${Date.now() + ADMIN_HOURS * 3600_000}.${await adminSeal(token, env.ADMIN_KEY ?? "")}`).run();
+  return token;
+}
+
+export async function adminSessionOk(env: Env, request: Request): Promise<boolean> {
+  const token = adminToken(request);
+  if (!token || !env.ADMIN_KEY) return false;
+  const row = await env.DB.prepare(`SELECT value FROM sync_state WHERE key = ?1`)
+    .bind(await adminRow(token)).first<{ value: string }>().catch(() => null);
+  const [expires, seal] = (row?.value ?? "").split(".");
+  return Number(expires) > Date.now() && timingSafeEqual(seal ?? "", await adminSeal(token, env.ADMIN_KEY));
+}
+
+export async function destroyAdminSession(env: Env, request: Request): Promise<void> {
+  const token = adminToken(request);
+  if (token) await env.DB.prepare(`DELETE FROM sync_state WHERE key = ?1`).bind(await adminRow(token)).run();
+}
+
+/** Strict, and scoped to the admin API: no other page or site ever sends it.
+    Pass null to clear it. */
+export function adminCookie(token: string | null, url: URL): string {
+  const secure = url.protocol === "https:" ? " Secure;" : "";
+  return `${ADMIN_COOKIE}=${token ?? ""}; Path=/api/v1/admin; HttpOnly;${secure} SameSite=Strict; Max-Age=${token ? ADMIN_HOURS * 3600 : 0}`;
 }
 
 /* ----------------------------------------------------------- housekeeping */

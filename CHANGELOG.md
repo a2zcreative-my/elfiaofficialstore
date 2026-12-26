@@ -1,3 +1,19 @@
+## v1.49.2 (26-12-2026) — /admin can be signed in to
+
+Since v1.4.0 the admin page has traded the passcode for a cookie at
+`POST /admin/session`. The Worker never had that route, nor `/admin/logout`, so
+every passcode was answered "Bad key". Nobody saw it because the live shop had
+no ADMIN_KEY until today.
+
+- Both routes exist. A session lasts 12 hours, and signing out or changing
+  ADMIN_KEY ends it. The cookie is HttpOnly, SameSite=Strict and sent only to
+  the admin API. Changes made with it must come from the shop's own pages.
+- Opening /admin no longer uses up one of the ten tries.
+- The ten-try lockout now refuses a correct passcode too. It was checked only
+  after a wrong one, so it never stopped anyone who kept guessing.
+
+`worker/src/auth.ts`, `worker/src/index.ts`, `scratch/admin-session-check.mjs`.
+
 ## v1.49.1 (26-12-2026) — a paid order must not depend on the shape of `attempts`
 
 Bayarcash's API reference describes `attempts` on a payment intent as one
