@@ -329,7 +329,7 @@ function ProductInner() {
           <div className="relative self-start sm:sticky sm:top-32">
             <Spotlight k={p.image_key} alt={`Model wearing ${shade}`} eager className="aspect-[4/5]"
               sizes="(min-width: 1100px) 560px, (min-width: 640px) 50vw, 100vw" />
-            <div className="absolute right-3.5 bottom-3.5"><WishHeart id={p.id} className="h-10 w-10 shadow-sm" /></div>
+            <div className="absolute right-3.5 bottom-3.5"><WishHeart id={p.id} className="shadow-sm" /></div>
             {out && (
               <span className="absolute bottom-0 left-0 bg-white px-3 py-2 text-sm font-semibold text-elfia-body">
                 Sold out
