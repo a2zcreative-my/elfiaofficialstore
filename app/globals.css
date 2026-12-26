@@ -208,8 +208,8 @@ main h2 {
 }
 
 /* ---- v1.51.0: the spotlight ----
-   At rest a photo stands on a wall in the scarf's own colour (lib/look.ts) and
-   a card is in close on the scarf (.spot-close). Under a cursor the ELFIA wall appears behind her and a light follows the pointer:
+   At rest every photo stands on the same linen and a card is in close on the
+   scarf (.spot-close, lib/look.ts). Under a cursor the ELFIA wall appears behind her and a light follows the pointer:
    .spot-pool lights the wall from behind her, .spot-shade dims the edges in
    front. The shade is clear around the pointer and never darker than 42%, so
    the scarf is never hidden, and no layer takes a tap.
@@ -219,8 +219,7 @@ main h2 {
 .spot {
   position: relative;
   overflow: hidden;
-  background: var(--wall, var(--color-elfia-blush));
-  transition: background-color 0.35s;
+  background: var(--color-elfia-blush);
   isolation: isolate;
 }
 .spot > * {

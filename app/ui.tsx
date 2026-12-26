@@ -342,7 +342,7 @@ function watch(el: HTMLElement) {
 
 /** v1.53.0 — a photo newer than lib/looks.json is measured here, once it has
     loaded. Same origin, so the canvas may be read; if a browser refuses, the
-    card keeps its plain wall and uncropped photo. */
+    card shows the photo uncropped. */
 function measure(img: HTMLImageElement): Look | null {
   try {
     const c = document.createElement("canvas");
@@ -403,7 +403,7 @@ export function Spotlight({ k, alt, sizes, eager, dim = false, close = false, cl
   }
   return (
     <div ref={box} className={`spot ${close && look ? "spot-close" : ""} ${className}`}
-      style={look ? { "--wall": look.wall, "--close": closeUp(look) } as CSSProperties : undefined}
+      style={look ? { "--close": closeUp(look) } as CSSProperties : undefined}
       onPointerEnter={move} onPointerDown={move} onPointerMove={move} onPointerLeave={off} onPointerCancel={off}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/api/v1/tile-backdrop" alt="" aria-hidden loading="lazy" decoding="async" className="spot-wall" />
@@ -416,10 +416,12 @@ export function Spotlight({ k, alt, sizes, eager, dim = false, close = false, cl
 }
 
 /* ---------- product tile ----------
-   v1.53.0, "Shade walls": the owner picked it from three drawn with the real
-   products. The scarf fills a 3:4 card on a wall of its own colour; the bag
-   on the photo buys it, so a customer who knows her shade need not open a
-   page first. It is a sibling of the link, not inside it. */
+   v1.53.0: the scarf fills a 3:4 card. The owner picked this from three drawn
+   with the real products, then asked for one standard background in place of
+   a colour per shade, so every card stands on ELFIA's linen and the scarf is
+   the only colour that changes. The bag on the photo buys it, so a customer
+   who knows her shade need not open a page first; it is a sibling of the
+   link, not inside it. */
 
 export function ProductCard({ p, compact = false, buy = true }: { p: Product; compact?: boolean; buy?: boolean }) {
   const { shade } = splitName(p.name);
