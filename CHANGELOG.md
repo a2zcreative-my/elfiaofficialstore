@@ -1,3 +1,16 @@
+## v1.52.1 (26-12-2026) — the Pay button cannot get stuck
+
+If the browser did not leave for Bayarcash (an extension, a stalled network, or
+Back restoring the page), the button stayed grey on "Opening secure payment…"
+with no way forward but a reload.
+
+- After six seconds it works again, with an "Open payment page" link beside it.
+- Coming back with Back frees it at once, and first asks whether the payment
+  has already landed.
+- A request that gets no answer in 20 seconds now says so.
+
+`app/order/page.tsx`.
+
 ## v1.52.0 (26-12-2026) — new product photos load fast by themselves
 
 A photo added in the portal reached the shop at full size, about 900 KB, until
