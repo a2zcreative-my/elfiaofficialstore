@@ -1,3 +1,27 @@
+## v1.49.0 (26-12-2026) — no online payment is lost, and none is overwritten
+
+Three gaps, found by reading the code rather than from a customer report:
+
+1. **Pay pressed twice.** `orders.bill_id` held only the newest payment intent,
+   so money paid on the first page was never credited. Migration 0019 adds
+   `payment_intents`, one row per intent, and all of an order's intents are
+   re-read from Bayarcash. If an intent cannot be saved, the customer is not
+   sent to pay.
+2. **Money after a cancellation, or paid twice.** Both were ignored silently.
+   The order now gets `[PAID AFTER CANCEL]` or `[POSSIBLE DOUBLE PAYMENT]` in
+   its admin notes, shown in red in /admin. The order is not revived and nothing
+   is refunded: that is a human decision. `/bridge/payment-check` also returns
+   `last_payment_refusal`, which the portal must be changed to display.
+3. **A manual move overwriting a payment.** Cancel (and every other move, from
+   /admin or the portal) now claims the order before restocking, and answers 409
+   if it changed meanwhile. A receipt upload has the same guard: it could drag a
+   just-paid order back to unpaid.
+
+The callback and verify-payment now share `settlePayment()`.
+`tests/payment-integrity.mjs` follows the locks there, and
+`scratch/payment-settlement-check.mjs` runs all of this against the real worker
+with a pretend Bayarcash.
+
 ## v1.48.3 (09-09-2026) — a guard that had never run on Windows
 
 The cleanup in v1.48.2 worked: `brand-isolation` passed for the first time in

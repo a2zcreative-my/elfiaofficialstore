@@ -35,25 +35,64 @@ const gw = readFileSync("worker/src/bayarcash.ts", "utf8");
 /* Isolate the callback handler — every rule below is about THIS block. */
 const start = index.indexOf('if (path === "/payments/bayarcash/callback"');
 if (start < 0) { console.log("FAIL the Bayarcash callback handler is gone from index.ts"); process.exit(1); }
-const cb = index.slice(start, start + 6000);
+const cb = index.slice(start, index.indexOf('if (path.startsWith("/admin/"))', start));
+
+/* v1.49.0 — the settling itself moved into settlePayment(), shared by the
+   callback and verify-payment. The locks are the same; they are checked
+   where they now live. */
+const block = (src, name) => {
+  const i = src.indexOf(`async function ${name}(`);
+  return i < 0 ? "" : src.slice(i, src.indexOf("\n}\n", i));
+};
+const lf = (t) => t.replace(/\r\n/g, "\n");
+const settle = block(lf(index), "settlePayment");
+const paidFor = block(lf(gw), "bayarcashPaidFor");
+const vStart = index.indexOf("const verifyMatch = path.match");
+const verify = index.slice(vStart, start);
 
 /* ---- P1: the order is settled by Bayarcash's record, never by the caller ---- */
 {
-  if (!/const intent = await bayarcashFetchIntent\(env, o\.bill_id\)/.test(cb)) {
-    fail("the callback no longer re-reads the ORDER'S OWN payment intent from Bayarcash — nothing would authenticate the payment (AUDIT P1)");
-  } else ok("the callback re-reads the order's own intent over the authenticated API");
+  if (!/await settlePayment\(env, o\)/.test(cb) || !/await settlePayment\(env, o\)/.test(verify)) {
+    fail("the callback or the verify route no longer settles through settlePayment() (AUDIT P1)");
+  } else ok("callback and verify settle through one function");
+
+  if (/status = 'paid'/.test(cb) || /status = 'paid'/.test(verify)) {
+    fail("a route writes 'paid' itself, around settlePayment()'s checks (AUDIT P1)");
+  } else ok("neither route writes 'paid' by itself");
+
+  if (!/const intents = await intentsOf\(env, o\)/.test(settle)
+    || !/bayarcashPaidFor\(env, id, o\.total_cents, o\.order_number\)/.test(settle)
+    || !/if \(r\.ok\) paid\.push\(id\)/.test(settle)
+    || !/if \(paid\.length > 0\) \{\s*const upd/.test(settle)) {
+    fail("settlePayment() no longer re-reads the ORDER'S OWN intents and requires one to pass (AUDIT P1)");
+  } else ok("only the order's own intents, re-read from Bayarcash, can settle it");
 
   if (/fields\.status\s*===|Number\(fields\.status\)|fields\.amount/.test(cb.replace(/\/\*[\s\S]*?\*\//g, ""))) {
     fail("the callback reads status or amount from the CALLER's fields — a forged callback could settle an order (AUDIT P1)");
   } else ok("the callback never takes paid or amount from the request");
 
-  if (!/intent\.order_number !== null && intent\.order_number !== o\.order_number/.test(cb)) {
-    fail("the callback no longer checks the intent's own order_number against the row it found (AUDIT P1)");
+  if (!/it\.order_number !== null && it\.order_number !== orderNumber/.test(paidFor)) {
+    fail("bayarcashPaidFor no longer checks the intent's own order_number (AUDIT P1)");
   } else ok("the order is bound by Bayarcash's own record of the intent");
 
-  if (!/if \(!intent\.paid\) return json/.test(cb)) {
-    fail("the callback no longer requires the AUTHENTICATED intent to say paid (AUDIT P1)");
+  if (!/if \(!it\.paid\) return \{ ok: false/.test(paidFor)) {
+    fail("bayarcashPaidFor no longer requires the AUTHENTICATED intent to say paid (AUDIT P1)");
   } else ok("only Bayarcash's own 'paid' settles the order");
+}
+
+/* ---- v1.49.0: no payment is lost, no payment is overwritten ---- */
+{
+  if (!/INSERT OR IGNORE INTO payment_intents/.test(index)) {
+    fail("/pay no longer remembers every intent — paying on an earlier page would not be credited");
+  } else ok("every payment page an order was given is remembered");
+  if (!/\[PAID AFTER CANCEL\]/.test(settle) || !/\[POSSIBLE DOUBLE PAYMENT\]/.test(settle)) {
+    fail("late or double payments are no longer flagged on the order");
+  } else ok("late and double payments are flagged on the order");
+  const act = block(lf(index), "applyOrderAction");
+  const claim = act.indexOf("claim.meta.changes === 0"), restock = act.indexOf("SET stock = stock +");
+  if (claim < 0 || restock < claim || !/WHERE id = \?4 AND status IN/.test(act)) {
+    fail("a manual cancel no longer claims the order before restocking — it could overwrite a payment");
+  } else ok("a manual move claims the order before anything else changes");
 }
 
 /* ---- P2: the checksum is mandatory ---- */
@@ -88,17 +127,13 @@ const cb = index.slice(start, start + 6000);
 
 /* ---- P3: the money must cover the order ---- */
 {
-  if (!/intent\.amount_cents === null \|\| intent\.amount_cents < o\.total_cents/.test(cb)) {
-    fail("the callback no longer compares the amount paid against the order total — a RM 1 payment could settle a RM 100 order (AUDIT P3)");
+  if (!/it\.amount_cents === null \|\| it\.amount_cents < expectCents/.test(paidFor)) {
+    fail("bayarcashPaidFor no longer compares the amount paid against the order total — a RM 1 payment could settle a RM 100 order (AUDIT P3)");
   } else ok("a payment smaller than the order total never marks it paid");
 
   if (!/export async function bayarcashPaidFor\(\s*env: Env, intentId: string, expectCents: number, orderNumber: string,/.test(gw)) {
     fail("bayarcashPaidFor no longer REQUIRES an expected amount and order number — the check could be skipped by a caller (AUDIT P3)");
   } else ok("bayarcashPaidFor cannot be called without an expected amount and order number");
-
-  if (!/const settledNow = await bayarcashPaidFor\(env, o\.bill_id, o\.total_cents, o\.order_number\)/.test(index)) {
-    fail("the verify-payment route no longer asks the full question (paid, amount, order number) (AUDIT P3)");
-  } else ok("the customer's own verify route asks the same three questions");
 
   /* The unit boundary: the database is in sen, Bayarcash is in ringgit. The
      conversion must live in one place, and the amount sent must be the
@@ -113,7 +148,7 @@ const cb = index.slice(start, start + 6000);
 
 /* ---- the refusals are visible ---- */
 {
-  if (!/logPaymentRefusal/.test(cb)) {
+  if (!/logPaymentRefusal/.test(cb) || !/logPaymentRefusal/.test(settle)) {
     fail("payment refusals are no longer recorded — a customer who paid would have no trace anyone could find");
   } else ok("every refusal is written down for a human");
 }
