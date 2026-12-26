@@ -1,3 +1,21 @@
+## v1.53.0 (26-12-2026) — new product cards: "Shade walls"
+
+The owner asked for product cards in the latest hijab and fashion shop style,
+and picked this from three drawn with the shop's real products.
+
+- **Closer photos.** The scarf fills a 3:4 card. When the spotlight comes on,
+  the photo moves back to its full frame, which makes room for ELFIA above.
+- **A wall for every shade.** The background is a soft tone of the scarf's own
+  colour, read from the photo (`lib/look.ts`), in place of the same mauve
+  circle on every card. The product page uses the same wall.
+- **Quieter buying.** A bag button on the photo adds to the cart, and the heart
+  sits beside the name. The "Sale" tag is gone: the old price is struck beside
+  the new one. Sold out, low stock and flash sale tags stay.
+- **New photos need nothing.** A photo added in the portal is measured by the
+  browser. One with its own background is shown whole, as it is.
+
+Nothing in `worker/`, the order page or payments changed.
+
 ## v1.52.1 (26-12-2026) — the Pay button cannot get stuck
 
 If the browser did not leave for Bayarcash (an extension, a stalled network, or

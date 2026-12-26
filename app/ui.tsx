@@ -12,7 +12,7 @@
  * Everything in here is client-side: the heart reads localStorage.
  */
 import Link from "next/link";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 import {
   WISH_EVENT, addToCart, collectionLabel, comparePrice, flashCountdown, flashLeftMs, fmtRM, imageUrl, isSoldOut, lowStock,
@@ -20,6 +20,8 @@ import {
   type Product, type StoreConfig,
 } from "@/lib/config";
 import LIGHT from "@/lib/photos.json";
+import LOOKS from "@/lib/looks.json";
+import { LOOK_WIDTH, closeUp, lookOf, type Look } from "@/lib/look";
 
 /* ---------- icons ----------
    One 24px stroke set, so nothing on the storefront looks borrowed. */
@@ -162,7 +164,7 @@ export function useWishlist(): number[] {
   return ids;
 }
 
-export function WishHeart({ id, className = "" }: { id: number; className?: string }) {
+export function WishHeart({ id, className = "", plain = false }: { id: number; className?: string; /** No white disc: for use off the photo. */ plain?: boolean }) {
   const ids = useWishlist();
   const on = ids.includes(id);
   const [bump, setBump] = useState(false);
@@ -173,7 +175,7 @@ export function WishHeart({ id, className = "" }: { id: number; className?: stri
         const now = toggleWish(id);
         if (now) { setBump(true); setTimeout(() => setBump(false), 300); }
       }}
-      className={`flex h-11 w-11 items-center justify-center rounded-full bg-white/85 transition-colors hover:bg-white ${
+      className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors ${plain ? "hover:text-elfia-deep" : "bg-white/85 hover:bg-white"} ${
         on ? "text-elfia-deep" : "text-elfia-muted"} ${className}`}>
       <svg width="18" height="18" viewBox="0 0 24 24" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
         fill={on ? "currentColor" : "none"} stroke="currentColor" className={bump ? "animate-pop" : ""} aria-hidden="true">
@@ -250,8 +252,8 @@ const resized = (k: string, width: number) =>
     one is asked for first: the copy shipped with the site where there is one
     (scratch/make-photos.mjs), otherwise Cloudflare's. If that fails, the
     original is shown. */
-export function Photo({ k, alt, sizes, className, eager = false }: {
-  k: string; alt: string; sizes: string; className?: string; eager?: boolean;
+export function Photo({ k, alt, sizes, className, eager = false, onLoad }: {
+  k: string; alt: string; sizes: string; className?: string; eager?: boolean; onLoad?: (img: HTMLImageElement) => void;
 }) {
   const [failed, setFailed] = useState(false);
   /* Only the shop's own media can be resized; "/collection/…" is a plain file. */
@@ -263,7 +265,8 @@ export function Photo({ k, alt, sizes, className, eager = false }: {
     <img key={small ? "light" : "original"} alt={alt} className={className} decoding="async"
       loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined}
       sizes={small ? sizes : undefined} srcSet={small ? `${at(400)} 400w, ${at(800)} 800w` : undefined}
-      src={small ? at(800) : imageUrl(k)} onError={small ? () => setFailed(true) : undefined} />
+      src={small ? at(800) : imageUrl(k)} onError={small ? () => setFailed(true) : undefined}
+      onLoad={onLoad ? (e) => onLoad(e.currentTarget) : undefined} />
   );
 }
 
@@ -337,6 +340,20 @@ function watch(el: HTMLElement) {
   };
 }
 
+/** v1.53.0 — a photo newer than lib/looks.json is measured here, once it has
+    loaded. Same origin, so the canvas may be read; if a browser refuses, the
+    card keeps its plain wall and uncropped photo. */
+function measure(img: HTMLImageElement): Look | null {
+  try {
+    const c = document.createElement("canvas");
+    c.width = LOOK_WIDTH;
+    c.height = Math.round((LOOK_WIDTH * img.naturalHeight) / img.naturalWidth);
+    const pen = c.getContext("2d", { willReadFrequently: true })!;
+    pen.drawImage(img, 0, 0, c.width, c.height);
+    return lookOf(pen.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+  } catch { return null; }
+}
+
 /** The photo with a light that follows the cursor (styles: .spot in
     globals.css). The owner asked for the spotlight, and for the ELFIA name to
     appear on the wall behind the model with it: that wall is /tile-backdrop,
@@ -346,9 +363,15 @@ function watch(el: HTMLElement) {
     and scrolling work as before. With "reduce motion" on, the light comes up
     in the middle and stays there. The position is written straight to the
     element: a React render per mouse move would stutter. */
-export function Spotlight({ k, alt, sizes, eager, dim = false, className = "" }: {
+export function Spotlight({ k, alt, sizes, eager, dim = false, close = false, className = "" }: {
   k: string | null; alt: string; sizes: string; eager?: boolean; dim?: boolean; className?: string;
+  /** v1.53.0 — a 3:4 card, in close on the scarf. Lit, the photo moves back to
+      its full frame, which is what makes room for the ELFIA name above her. */
+  close?: boolean;
 }) {
+  const [found, setFound] = useState<{ k: string; look: Look | null } | null>(null);
+  const known = k ? (LOOKS as Record<string, Look>)[k] : undefined;
+  const look = known ?? (found?.k === k ? found?.look : null) ?? null;
   const box = useRef<HTMLDivElement | null>(null);
   const frame = useRef(0);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
@@ -379,22 +402,24 @@ export function Spotlight({ k, alt, sizes, eager, dim = false, className = "" }:
     </div>;
   }
   return (
-    <div ref={box} className={`spot ${className}`}
+    <div ref={box} className={`spot ${close && look ? "spot-close" : ""} ${className}`}
+      style={look ? { "--wall": look.wall, "--close": closeUp(look) } as CSSProperties : undefined}
       onPointerEnter={move} onPointerDown={move} onPointerMove={move} onPointerLeave={off} onPointerCancel={off}>
-      <span className="spot-disc" />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/api/v1/tile-backdrop" alt="" aria-hidden loading="lazy" decoding="async" className="spot-wall" />
       <span className="spot-pool" />
-      <Photo k={k} alt={alt} sizes={sizes} eager={eager} className={`spot-photo ${dim ? "opacity-60" : ""}`} />
+      <Photo k={k} alt={alt} sizes={sizes} eager={eager} className={`spot-photo ${dim ? "opacity-60" : ""}`}
+        onLoad={known ? undefined : (img) => setFound({ k, look: measure(img) })} />
       <span className="spot-shade" />
     </div>
   );
 }
 
 /* ---------- product tile ----------
-   4:5 lookbook frame, shade name large, price, and (v1.51.0) the button that
-   buys it, so a customer who knows her shade need not open a page first.
-   The button is a sibling of the links, not inside one. */
+   v1.53.0, "Shade walls": the owner picked it from three drawn with the real
+   products. The scarf fills a 3:4 card on a wall of its own colour; the bag
+   on the photo buys it, so a customer who knows her shade need not open a
+   page first. It is a sibling of the link, not inside it. */
 
 export function ProductCard({ p, compact = false, buy = true }: { p: Product; compact?: boolean; buy?: boolean }) {
   const { shade } = splitName(p.name);
@@ -414,58 +439,65 @@ export function ProductCard({ p, compact = false, buy = true }: { p: Product; co
   const add = () => {
     /* Never past what is on the shelf: checkout would refuse the order. */
     const have = readCart().find((l) => l.id === p.id)?.qty ?? 0;
-    if (have >= maxQty(p)) { setSaid(`All ${have} are in your cart`); return; }
+    if (have >= maxQty(p)) { setSaid(`All ${have} in cart`); return; }
     addToCart(p.id, 1);
-    setSaid("Added to cart");
+    setSaid("Added");
   };
-  const badge = "absolute bottom-0 left-0 px-2.5 py-1.5 text-xs font-semibold";
+  const badge = "absolute bottom-3 left-3 px-2.5 py-1 text-xs font-semibold";
   return (
     <div className="group flex h-full flex-col">
       <div className="relative">
         <Link href={`/p?id=${p.id}`} aria-label={shade} className="block">
-          <Spotlight k={p.image_key} alt="" dim={out} className="aspect-[4/5]"
-            sizes="(min-width: 1280px) 20vw, (min-width: 1024px) 25vw, 50vw" />
+          {/* sizes: the photo is drawn half as wide again as the card. */}
+          <Spotlight k={p.image_key} alt="" dim={out} close className="aspect-[3/4]"
+            sizes="(min-width: 1024px) 38vw, 75vw" />
         </Link>
-        <div className="absolute right-1.5 bottom-1.5"><WishHeart id={p.id} /></div>
-        {/* v1.41.0 — the flash pill outranks the plain Sale badge (it IS a
-            sale, said louder and with a clock), but NOT "Sold out": nothing
-            is more useful to a customer than knowing they cannot buy it, and
-            two badges in one corner is how a card stops being readable.
-            When the countdown reaches zero FlashPill renders nothing, and
-            this falls back to the Sale badge on its own. */}
+        {/* v1.41.0 — the flash pill outranks the rest but NOT "Sold out":
+            nothing is more useful than knowing she cannot buy it, and two
+            badges on one photo is how a card stops being readable. A plain
+            sale needs no badge: the old price is struck beside the new. */}
         {out ? <span className={`${badge} bg-white text-elfia-body`}>Sold out</span>
-          : flash ? <span className="absolute bottom-2 left-2"><FlashPill p={p} compact /></span>
+          : flash ? <span className="absolute bottom-3 left-3"><FlashPill p={p} compact /></span>
           : low ? <span className={`${badge} bg-elfia-deep text-white`}>{low} left</span>
-          : was ? <span className={`${badge} bg-elfia-mauve text-elfia-ink`}>Sale</span>
           : null}
+        {buy && !out && (
+          <button type="button" onClick={add} aria-label={`Add ${shade} to cart`}
+            className={`absolute right-2.5 bottom-2.5 flex h-11 min-w-11 items-center justify-center rounded-full text-[13px] font-semibold transition-colors ${
+              said ? "bg-elfia-deep px-4 text-white" : "bg-white/95 text-elfia-deep hover:bg-elfia-deep hover:text-white"}`}>
+            {said ? <><Icon name="check" size={16} className="mr-1.5 -ml-0.5" strokeWidth={2.2} />{said}</> : <BagPlus />}
+          </button>
+        )}
+        <span className="sr-only" role="status">{said && `${shade}: ${said}`}</span>
       </div>
-      <Link href={`/p?id=${p.id}`} tabIndex={-1} className="mt-3 block flex-1">
-        <span className="block text-[13px] text-elfia-muted">{collectionLabel(p)}</span>
-        <span className={`display mt-0.5 block text-elfia-ink group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4 ${compact ? "text-lg" : "text-xl sm:text-2xl"}`}>
-          {shade}
-        </span>
-        <span className="mt-1 block text-[15px] font-semibold text-elfia-deep">
-          {fmtRM(p.price_cents)}
-          {was && <s className="ml-1.5 text-[13px] font-normal text-elfia-muted">{fmtRM(was)}</s>}
-        </span>
-      </Link>
-      {buy && (out ? (
-        <Link href={`/p?id=${p.id}`} className="mt-3 flex h-11 items-center justify-center border border-elfia-line text-sm font-semibold text-elfia-body hover:border-elfia-deep">
+      <div className="mt-3 flex flex-1 items-start justify-between gap-1">
+        <Link href={`/p?id=${p.id}`} tabIndex={-1} className="block min-w-0">
+          <span className={`display block leading-tight text-elfia-ink group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4 ${compact ? "text-lg" : "text-xl"}`}>
+            {shade}
+          </span>
+          <span className="mt-0.5 block text-[13px] text-elfia-muted">{collectionLabel(p)}</span>
+          <span className="mt-1 block text-[15px] font-semibold text-elfia-deep">
+            {fmtRM(p.price_cents)}
+            {was && <s className="ml-1.5 text-[13px] font-normal text-elfia-muted">{fmtRM(was)}</s>}
+          </span>
+        </Link>
+        <WishHeart id={p.id} plain className="-mt-2.5 -mr-3 shrink-0" />
+      </div>
+      {buy && out && (
+        <Link href={`/p?id=${p.id}`} className="mt-1 inline-flex min-h-11 items-center self-start text-sm font-semibold text-elfia-deep underline underline-offset-4">
           Tell me when it&apos;s back
         </Link>
-      ) : (
-        <button type="button" onClick={add}
-          /* `relative`: the hidden shade name is absolute, and without a
-             positioned parent it escaped the rail and widened the phone page. */
-          className={`relative mt-3 h-11 border border-elfia-deep text-sm font-semibold transition-colors ${
-            said ? "bg-elfia-deep text-white" : "text-elfia-deep hover:bg-elfia-deep hover:text-white"}`}>
-          <span aria-live="polite">{said || "Add to cart"}</span>
-          <span className="sr-only">: {shade}</span>
-        </button>
-      ))}
+      )}
     </div>
   );
 }
+
+/** The bag with a plus in it: "put this in my bag", without opening it. */
+const BagPlus = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 8h14l1 12.5H4zM8.5 8V7a3.5 3.5 0 0 1 7 0v1M12 11.5v5.5M9.25 14.25h5.5" />
+  </svg>
+);
 
 /* ---------- the facts a buyer looks for (v1.51.0) ----------
    Delivery, payment and returns in one place, for the home, product and cart
@@ -563,7 +595,7 @@ export function CardSkeleton({ n = 4 }: { n?: number }) {
     <>
       {Array.from({ length: n }).map((_, i) => (
         <div key={i} className="animate-pulse">
-          <div className="aspect-[4/5] rounded-2xl bg-elfia-blush/70" />
+          <div className="aspect-[3/4] bg-elfia-blush/70" />
           <div className="mt-3 h-3 w-1/3 rounded bg-elfia-blush/70" />
           <div className="mt-2 h-3.5 w-2/3 rounded bg-elfia-blush/70" />
         </div>
