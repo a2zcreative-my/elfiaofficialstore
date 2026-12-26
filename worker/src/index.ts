@@ -31,7 +31,8 @@ import {
   bayarcashSignatureConfigured, readCallbackFields, storeUrl,
 } from "./bayarcash";
 import {
-  callerIp, clearLimit, createSession, currentCustomer, destroySession, hashPassword, hitLimit,
+  adminCookie, adminSessionOk, callerIp, clearLimit, createAdminSession, createSession, destroyAdminSession,
+  currentCustomer, destroySession, hashPassword, hitLimit,
   looksLikeEmail, normaliseEmail, normalisePhone, sessionCookie, clearCookie, sweepAuth,
   timingSafeEqual, verifyPassword, type Customer,
 } from "./auth";
@@ -139,8 +140,7 @@ const intVar = (v: string | undefined, fallback: number): number => {
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : fallback;
 };
 
-async function keyOk(request: Request, env: Env): Promise<boolean> {
-  const given = request.headers.get("X-Admin-Key");
+async function keyOk(given: string | null, env: Env): Promise<boolean> {
   if (!given || !env.ADMIN_KEY) return false;
   const enc = new TextEncoder();
   const [a, b] = await Promise.all([
@@ -1877,15 +1877,51 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       /* v1.0.0 — the admin passcode is the one secret protecting every order
          in the shop, so guessing it must cost something. Ten wrong keys in
          fifteen minutes and this address is refused until the window passes.
-         A correct key clears the count. */
+         A correct key clears the count.
+         v1.49.2 — the count is checked BEFORE the key. It used to be looked
+         at only after a wrong one, so a locked-out caller could go on
+         guessing and still be let in by the right guess. */
       const adminIp = callerIp(request);
-      if (!(await keyOk(request, env))) {
+      const tryKey = async (given: string): Promise<Response | null> => {
         const gate = await hitLimit(env, `admin:${adminIp}`, 10, 15);
-        return gate.allowed
-          ? err("unauthorized", "Bad key", 401)
-          : err("too_many", "Too many attempts — wait fifteen minutes.", 429);
+        if (!gate.allowed) return err("too_many", "Too many attempts — wait fifteen minutes.", 429);
+        if (!(await keyOk(given, env))) return err("unauthorized", "Wrong passcode", 401);
+        await clearLimit(env, `admin:${adminIp}`);
+        return null;
+      };
+
+      /* v1.49.2 — sign in: the passcode once, for an HttpOnly cookie. */
+      if (path === "/admin/session" && method === "POST") {
+        if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
+        if (!env.ADMIN_KEY) return err("not_configured", "Set the ADMIN_KEY secret first", 501);
+        const body = (await request.json().catch(() => null)) as { key?: unknown } | null;
+        if (typeof body?.key !== "string" || !body.key) return err("invalid_input", "Enter the passcode", 400);
+        const refused = await tryKey(body.key);
+        if (refused) return refused;
+        const res = json({ ok: true });
+        res.headers.set("Set-Cookie", adminCookie(await createAdminSession(env), url));
+        return res;
       }
-      await clearLimit(env, `admin:${adminIp}`);
+      if (path === "/admin/logout" && method === "POST") {
+        if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
+        await destroyAdminSession(env, request);
+        const res = json({ ok: true });
+        res.headers.set("Set-Cookie", adminCookie(null, url));
+        return res;
+      }
+
+      const given = request.headers.get("X-Admin-Key");
+      if (given) {
+        const refused = await tryKey(given);
+        if (refused) return refused;
+      } else if (!(await adminSessionOk(env, request))) {
+        /* Nobody guessed anything: the page asks this on every load to find
+           out whether it is signed in. Not counted. */
+        return err("unauthorized", "Sign in first", 401);
+      } else if (method !== "GET" && !originAllowed(request, env)) {
+        /* A cookie travels by itself, so a change must come from the shop. */
+        return err("forbidden", "Bad origin", 403);
+      }
 
       if (path === "/admin/products" && method === "GET") {
         const { results } = await env.DB.prepare(`SELECT * FROM products ORDER BY sort, id DESC LIMIT 500`).all();
