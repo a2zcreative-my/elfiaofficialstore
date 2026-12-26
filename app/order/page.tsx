@@ -382,12 +382,33 @@ function OrderInner() {
      on Bayarcash's FPX page -> Bayarcash sends them back here and the
      verified callback flips the status to paid. */
   const [paying, setPaying] = useState(false);
+  /* v1.52.1 — the payment page we asked the browser to open. Leaving is not
+     guaranteed: an extension can stop it, the network can stall, and Back can
+     restore this page exactly as it was left, button greyed out. Each used to
+     end at "Opening secure payment…" for good. */
+  const [payUrl, setPayUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!paying || !payUrl) return;
+    const t = setTimeout(() => setPaying(false), 6000);
+    return () => clearTimeout(t);
+  }, [paying, payUrl]);
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      setPaying(false);
+      /* They may have paid before pressing Back, so ask before they can again. */
+      void fetch(`/api/v1/orders/${encodeURIComponent(token)}/verify-payment`, { method: "POST" })
+        .then(() => load()).catch(() => null);
+    };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, [token, load]);
   /* v1.42.0 — read once, on the client only. Server rendering has no
      customer to warn, and `navigator` does not exist there. */
   const [browser, setBrowser] = useState<InAppBrowser>({ inApp: false, app: "", platform: "other" });
   useEffect(() => { setBrowser(currentBrowser()); }, []);
   const payOnline = async () => {
-    setPaying(true);
+    setPaying(true); setPayMsg(""); setPayUrl(null);
     try {
       /* The shop tells the worker where the customer was standing. Not to
          change anything about the bill — to make the pattern countable, so
@@ -397,9 +418,11 @@ function OrderInner() {
         method: "POST",
         headers: browser.inApp ? { "Content-Type": "application/json" } : {},
         body: browser.inApp ? JSON.stringify({ in_app: browser.app }) : undefined,
+        signal: AbortSignal.timeout?.(20_000),
       });
       const j = (await r.json()) as { url?: string; error?: { message?: string } };
-      if (r.ok && j.url) { window.location.href = j.url; return; }
+      const url = r.ok ? httpsOnly(j.url) : null;
+      if (url) { setPayUrl(url); window.location.href = url; return; }
       /* v1.14.0 — its own message, shown inside the FPX row. This used to
          write into setUploadMsg, which renders at the BOTTOM of the bank
          transfer section: a customer who tapped Pay and got a gateway error
@@ -630,6 +653,12 @@ function OrderInner() {
                       : outcome === "declined" ? `Try again — pay ${fmtRM(order.total_cents)}`
                       : `Pay ${fmtRM(order.total_cents)} now`}
                   </button>
+                  {payUrl && !paying && !checking && outcome !== "slow" && (
+                    <div className="mt-2.5 rounded-xl bg-elfia-veil px-3 py-2.5 text-xs leading-relaxed text-elfia-deep">
+                      <p className="font-medium">Payment page didn&apos;t open? Open it here. If you have already paid, don&apos;t pay again.</p>
+                      <a href={payUrl} className="mt-1 inline-block py-1.5 text-sm font-semibold underline underline-offset-2">Open payment page</a>
+                    </div>
+                  )}
                   {payMsg && (
                     <p className="mt-2.5 rounded-xl bg-elfia-veil px-3 py-2 text-xs leading-relaxed font-medium text-elfia-deep">
                       {payMsg}
