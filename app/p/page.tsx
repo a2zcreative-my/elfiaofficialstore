@@ -348,7 +348,7 @@ function ProductInner() {
 
             <ul className="mt-8 space-y-2 border-t border-elfia-line pt-5 text-xs text-elfia-muted">
               <li className="flex items-center gap-2"><Icon name="truck" size={15} className="shrink-0 text-elfia-rose" /> Delivered across Malaysia with tracking.</li>
-              <li className="flex items-center gap-2"><Icon name="shield" size={15} className="shrink-0 text-elfia-rose" /> Pay by FPX online banking or bank transfer.</li>
+              <li className="flex items-center gap-2"><Icon name="shield" size={15} className="shrink-0 text-elfia-rose" /> Pay by FPX online banking, DuitNow QR or bank transfer.</li>
               <li className="flex items-center gap-2">
                 <Icon name="receipt" size={15} className="shrink-0 text-elfia-rose" />
                 <span>See the <Link href="/policies" className="underline hover:text-elfia-deep">delivery &amp; returns policy</Link>.</span>

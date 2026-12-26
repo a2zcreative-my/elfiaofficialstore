@@ -26,7 +26,7 @@
  */
 import pkg from "../../package.json";
 import {
-  bayarcashCallbackOk, bayarcashCheck, bayarcashConfigured, bayarcashCreateIntent,
+  bayarcashCallbackOk, bayarcashCheck, bayarcashConfigured, bayarcashCreateIntent, isPayMethod,
   bayarcashFailureHint, bayarcashPaidFor, bayarcashReady,
   bayarcashSignatureConfigured, readCallbackFields, storeUrl,
 } from "./bayarcash";
@@ -262,13 +262,15 @@ async function settlePayment(env: Env, o: PayableOrder): Promise<{ status: strin
   }
 
   let settled = false;
+  /* payment_method 'fpx' has always meant "paid online through the gateway",
+     and the portal reads it that way. DuitNow QR keeps it (v1.50.0). */
   if (paid.length > 0) {
     const upd = await env.DB.prepare(
       `UPDATE orders SET status = 'paid', payment_method = 'fpx', updated_at = datetime('now')
        WHERE id = ?1 AND status IN ('pending_payment', 'payment_review')`,
     ).bind(o.id).run();
     settled = upd.meta.changes > 0;
-    if (settled) await recordOrderEvent(env, o.id, "paid", "Paid online (FPX) — confirmed with the bank");
+    if (settled) await recordOrderEvent(env, o.id, "paid", "Paid online — confirmed with the bank");
   }
 
   /* Read again: the order may have moved while Bayarcash was answering. */
@@ -337,6 +339,7 @@ async function storeConfig(env: Env) {
     shipping_cents: pick("shipping_cents", intVar(env.SHIPPING_CENTS, 1000)),
     free_above_cents: pick("free_above_cents", intVar(env.FREE_ABOVE_CENTS, 4500)),
     gateway: bayarcashReady(env),
+    gateway_qr: bayarcashReady(env),
     hold_hours: intVar(env.ORDER_HOLD_HOURS, 12),
     /** Which of the two answered — so /admin and the health probe can tell
         "the portal set this" apart from "nobody has set it yet". */
@@ -1757,6 +1760,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
          a JSON body only when it detects an in-app browser; a missing body
          is the browser case, not an error. */
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      /* v1.50.0 — absent means FPX, which is what every older page sends. */
+      const how = body?.method ?? "fpx";
+      if (!isPayMethod(how)) return err("invalid_input", "Unknown payment method", 400);
+      const label = how === "fpx" ? "Online banking" : "DuitNow QR";
+      const refused = `${label} isn't going through at the moment — please choose another way to pay. Your order and its prices are unchanged.`;
       try {
         const inApp = typeof body?.in_app === "string" ? body.in_app.slice(0, 24) : "";
         const key = inApp ? "pay_attempts_in_app" : "pay_attempts_browser";
@@ -1769,7 +1777,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const bill = await bayarcashCreateIntent(env, {
         order_number: o.order_number, token: o.token, total_cents: o.total_cents,
         customer_name: o.customer_name, phone: o.phone, email: o.email,
-      });
+      }, how);
       if (!bill.ok) {
         /* v1.14.1 — WRITE DOWN WHY.
          *
@@ -1785,11 +1793,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
          * reaches the customer: they get a sentence they can act on, and
          * bank transfer, which works. */
         await setState(env, "last_gateway_error",
-          `${new Date().toISOString()} · order ${o.order_number} · Bayarcash ${bill.status || "unreachable"}: ${bill.detail}`);
-        await setState(env, "last_gateway_hint", bayarcashFailureHint(bill.status, env.BAYARCASH_SANDBOX === "1"));
-        return err("gateway_error",
-          "Online banking isn't going through at the moment — please pay by bank transfer below. Your order and its prices are unchanged.",
-          502);
+          `${new Date().toISOString()} · order ${o.order_number} · ${label} · Bayarcash ${bill.status || "unreachable"}: ${bill.detail}`);
+        await setState(env, "last_gateway_hint", bayarcashFailureHint(bill.status, env.BAYARCASH_SANDBOX === "1", how));
+        return err("gateway_error", refused, 502);
       }
       /* v1.49.0 — remember EVERY intent, not only the newest: the customer
          may still pay on a page an earlier press opened. bill_id (its Billplz
@@ -1803,7 +1809,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       ]);
       if (!kept.includes(true)) {
         await logPaymentRefusal(env, `order ${o.order_number}`, `could not save payment intent ${bill.id}; customer not sent to pay`);
-        return err("gateway_error", "Online banking isn't going through at the moment — please pay by bank transfer below.", 502);
+        return err("gateway_error", refused, 502);
       }
       return json({ url: bill.url });
     }

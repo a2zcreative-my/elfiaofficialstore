@@ -13,6 +13,7 @@
     ever offers what the shop can actually take:
       · FPX online banking — appears when the Worker reports gateway:true,
         i.e. the Bayarcash secrets are set. One tap creates the payment.
+      · DuitNow QR — the same, when it also reports gateway_qr (v1.50.0).
       · Bank transfer + receipt — always.
     Nothing else is drawn. An e-wallet logo on a page that cannot take an
     e-wallet is a promise the shop would have to break. */
@@ -243,8 +244,11 @@ function OrderInner() {
   const [uploadMsg, setUploadMsg] = useState("");
   /* Kept apart from uploadMsg on purpose — see payOnline below. */
   const [payMsg, setPayMsg] = useState("");
-  const [method, setMethod] = useState<"fpx" | "transfer" | null>(null);
+  const [method, setMethod] = useState<"fpx" | "duitnow_qr" | "transfer" | null>(null);
   const [copied, setCopied] = useState(false);
+
+  /* A refusal belongs to the method it happened on. */
+  const choose = (m: "fpx" | "duitnow_qr" | "transfer") => { setMethod(m); setPayMsg(""); };
 
   const load = useCallback(async () => {
     if (!token) { setOrder("missing"); return; }
@@ -386,8 +390,8 @@ function OrderInner() {
      customer to warn, and `navigator` does not exist there. */
   const [browser, setBrowser] = useState<InAppBrowser>({ inApp: false, app: "", platform: "other" });
   useEffect(() => { setBrowser(currentBrowser()); }, []);
-  const payOnline = async () => {
-    setPaying(true);
+  const payOnline = async (via: "fpx" | "duitnow_qr") => {
+    setPaying(true); setPayMsg("");
     try {
       /* The shop tells the worker where the customer was standing. Not to
          change anything about the bill — to make the pattern countable, so
@@ -395,8 +399,8 @@ function OrderInner() {
          looking the same from the admin screen. */
       const r = await fetch(`/api/v1/orders/${encodeURIComponent(token)}/pay`, {
         method: "POST",
-        headers: browser.inApp ? { "Content-Type": "application/json" } : {},
-        body: browser.inApp ? JSON.stringify({ in_app: browser.app }) : undefined,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ method: via, ...(browser.inApp ? { in_app: browser.app } : {}) }),
       });
       const j = (await r.json()) as { url?: string; error?: { message?: string } };
       if (r.ok && j.url) { window.location.href = j.url; return; }
@@ -435,6 +439,43 @@ function OrderInner() {
       </main>
     );
   }
+
+  /* One Pay button, shared by every online method.
+     v1.14.0 — Pay is UNAVAILABLE while a payment might
+      already have been made. Two cases:
+        checking — the poll is still running, and a tap here
+                   creates a second bill for an order that
+                   may be about to confirm.
+        slow     — the bank has said paid. The panel above
+                   tells this customer not to pay again;
+                   leaving a live Pay button under that
+                   sentence is an invitation to be charged
+                   twice, and the sentence is only worth as
+                   much as the button agrees with it.
+      Bank transfer stays available in both cases, which is
+      the escape hatch if something really has gone wrong. */
+  const payNow = (via: "fpx" | "duitnow_qr") => (
+    <>
+      <button type="button" onClick={() => void payOnline(via)}
+        disabled={paying || checking || outcome === "slow"}
+        className="inline-flex h-12 w-full items-center justify-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white hover:bg-elfia-deeper disabled:opacity-50">
+        {checking ? "Confirming your last payment…"
+          : outcome === "slow" ? "Payment already received — confirming"
+          : paying ? "Opening secure payment…"
+          : outcome === "declined" ? `Try again — pay ${fmtRM(order.total_cents)}`
+          : `Pay ${fmtRM(order.total_cents)} now`}
+      </button>
+      {payMsg && (
+        <p className="mt-2.5 rounded-xl bg-elfia-veil px-3 py-2 text-xs leading-relaxed font-medium text-elfia-deep">
+          {payMsg}
+        </p>
+      )}
+      <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-elfia-muted">
+        <Icon name="shield" size={13} className="text-elfia-rose" />
+        You leave for Bayarcash&apos;s secure page and come straight back here.
+      </p>
+    </>
+  );
 
   const cancelled = order.status === "cancelled";
   const awaitingPayment = order.status === "pending_payment" || order.status === "payment_review";
@@ -583,22 +624,9 @@ function OrderInner() {
             <p className="mt-5 mb-2.5 text-sm font-semibold text-elfia-ink">Payment method</p>
             <div className="space-y-2.5">
               {order.config.gateway && (
-                <MethodRow id="fpx" checked={method === "fpx"} onSelect={() => setMethod("fpx")}
+                <MethodRow id="fpx" checked={method === "fpx"} onSelect={() => choose("fpx")}
                   title="Online banking (FPX)" badge="Instant"
                   note="Maybank2u, CIMB Clicks, Bank Islam, RHB and the rest — secured by Bayarcash. Your order confirms itself the moment the bank replies.">
-                  {/* v1.14.0 — Pay is UNAVAILABLE while a payment might
-                      already have been made. Two cases:
-                        checking — the poll is still running, and a tap here
-                                   creates a second bill for an order that
-                                   may be about to confirm.
-                        slow     — the bank has said paid. The panel above
-                                   tells this customer not to pay again;
-                                   leaving a live Pay button under that
-                                   sentence is an invitation to be charged
-                                   twice, and the sentence is only worth as
-                                   much as the button agrees with it.
-                      Bank transfer stays available in both cases, which is
-                      the escape hatch if something really has gone wrong. */}
                   {/* v1.42.0 — the warning that saves the customer two
                       minutes and a failed login. Malaysian banks refuse to
                       run inside an app's embedded browser: Maybank2u answers
@@ -621,28 +649,22 @@ function OrderInner() {
                       </p>
                     </div>
                   )}
-                  <button type="button" onClick={() => void payOnline()}
-                    disabled={paying || checking || outcome === "slow"}
-                    className="inline-flex h-12 w-full items-center justify-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white hover:bg-elfia-deeper disabled:opacity-50">
-                    {checking ? "Confirming your last payment…"
-                      : outcome === "slow" ? "Payment already received — confirming"
-                      : paying ? "Opening secure payment…"
-                      : outcome === "declined" ? `Try again — pay ${fmtRM(order.total_cents)}`
-                      : `Pay ${fmtRM(order.total_cents)} now`}
-                  </button>
-                  {payMsg && (
-                    <p className="mt-2.5 rounded-xl bg-elfia-veil px-3 py-2 text-xs leading-relaxed font-medium text-elfia-deep">
-                      {payMsg}
-                    </p>
-                  )}
-                  <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-elfia-muted">
-                    <Icon name="shield" size={13} className="text-elfia-rose" />
-                    You leave for Bayarcash&apos;s secure page and come straight back here.
-                  </p>
+                  {payNow("fpx")}
                 </MethodRow>
               )}
 
-              <MethodRow id="transfer" checked={method === "transfer"} onSelect={() => setMethod("transfer")}
+              {/* v1.50.0 — its own row, and only when the Worker says it can:
+                  an older Worker would open the FPX page instead. No in-app
+                  warning here: nobody logs in to a bank on this page. */}
+              {order.config.gateway && order.config.gateway_qr && (
+                <MethodRow id="duitnow_qr" checked={method === "duitnow_qr"} onSelect={() => choose("duitnow_qr")}
+                  title="DuitNow QR" badge="Instant"
+                  note="Scan with your banking app or e-wallet — secured by Bayarcash. On this phone? Save the QR image, then open it from the scanner in your app.">
+                  {payNow("duitnow_qr")}
+                </MethodRow>
+              )}
+
+              <MethodRow id="transfer" checked={method === "transfer"} onSelect={() => choose("transfer")}
                 title="Bank transfer" note="Transfer manually, then upload the receipt. We confirm by hand — usually within a few hours.">
                 <p className="text-xs text-elfia-body">
                   Transfer <span className="font-bold text-elfia-deep">{fmtRM(order.total_cents)}</span> to:

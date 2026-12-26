@@ -27,7 +27,8 @@ const out = await build({ entryPoints: [entry], bundle: true, format: "esm", wri
 
 /* Made up fresh each run, so nothing here even looks like a credential. */
 const SECRET = randomUUID(), KEY = randomUUID();
-const intents = new Map();
+const intents = new Map(), sent = [];
+let qrOn = true;
 const mf = new Miniflare(options({
   workers: [{ name: "shop", modules: true, script: out.outputFiles[0].text, compatibilityDate: "2026-07-01",
   d1Databases: ["DB"], r2Buckets: ["MEDIA"],
@@ -40,6 +41,10 @@ const mf = new Miniflare(options({
     if (!u.pathname.startsWith("/v3/payment-intents")) return new Response("no", { status: 404 });
     if (req.method === "POST") {
       const b = await req.json(), id = `pi_${1000 + intents.size}`;
+      const signed = ["amount", "order_number", "payer_email", "payer_name", "payment_channel"].map((k) => b[k]).join("|");
+      sent.push({ channel: b.payment_channel, key: req.headers.get("Idempotency-Key"),
+        signed: createHmac("sha256", SECRET).update(signed).digest("hex") === b.checksum });
+      if (b.payment_channel === 6 && !qrOn) return Response.json({ message: "channel not active" }, { status: 422 });
       intents.set(id, { status: "new", amount: b.amount, order_number: b.order_number, attempts: [] });
       return Response.json({ id, url: `https://pay.test/${id}` });
     }
@@ -123,6 +128,30 @@ try {
   o = await order(); a = await pay(o); await pay(o); settleAtBank(a);
   const v = await (await call(`/orders/${o.token}/verify-payment`)).json();
   ok("and by the customer's own check", v.paid === true && (await row(o)).status === "paid");
+
+  console.log("\nDuitNow QR");
+  const press = (o, body) => call(`/orders/${o.token}/pay`, "POST", body);
+  const idOf = async (r) => (await r.json()).url.split("/").pop();
+  o = await order();
+  await press(o); const plain = sent.at(-1);
+  a = await idOf(await press(o, { method: "fpx" })); const fpx = sent.at(-1);
+  b = await idOf(await press(o, { method: "duitnow_qr", in_app: "TikTok" })); const qr = sent.at(-1);
+  ok("a page that names no method still gets FPX", plain.channel === 1 && fpx.channel === 1);
+  ok("QR asks for channel 6, correctly signed", qr.channel === 6 && qr.signed && fpx.signed, JSON.stringify(qr));
+  ok("switching to QR is not mistaken for a repeat of FPX", qr.key !== fpx.key, qr.key);
+  settleAtBank(b); await callback(o);
+  ok("paying by QR settles the order", (await row(o)).status === "paid" && !(await row(o)).admin_notes);
+  settleAtBank(a); await callback(o);
+  ok("paying by FPX as well is flagged", count((await row(o)).admin_notes, "[POSSIBLE DOUBLE PAYMENT]") === 1);
+  o = await order(); const asked = sent.length;
+  const bad = [];
+  for (const method of ["cards", "toString", 6, ""]) bad.push((await press(o, { method })).status);
+  ok("an unknown method is refused before Bayarcash is asked", bad.every((s) => s === 400) && sent.length === asked, bad.join());
+  qrOn = false;
+  const no = await press(o, { method: "duitnow_qr" }), msg = (await no.json()).error?.message ?? "";
+  const hint = (await db.prepare("SELECT value FROM sync_state WHERE key = 'last_gateway_hint'").first())?.value ?? "";
+  ok("QR not switched on: a clear message, and the cause is recorded", no.status === 502 && /DuitNow QR/.test(msg) && /switched on/.test(hint), `${no.status} ${msg}`);
+  ok("and FPX still works for that order", (await press(o, { method: "fpx" })).status === 200);
 
   console.log("\nmoney after a cancellation");
   o = await order(); a = await pay(o); await cancel(o); const before = await stock();

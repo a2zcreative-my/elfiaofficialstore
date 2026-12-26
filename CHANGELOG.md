@@ -1,3 +1,21 @@
+## v1.50.0 (26-12-2026) — pay by DuitNow QR
+
+The order page offers DuitNow QR as its own choice beside FPX and bank
+transfer. It is Bayarcash channel 6 and uses the same keys, callback and
+settlement as FPX, so there is no migration.
+
+**Before publishing:** Bayarcash must switch DuitNow QR on for the portal.
+Until they do, pressing it only shows "please choose another way to pay".
+
+- The request key sent to Bayarcash now names the method, so switching from FPX
+  to QR within a minute opens the QR page and not the FPX one again.
+- A refused QR payment is recorded with its likely cause (channel not active).
+- `payment_method` stays `fpx` for every online payment: the portal reads it as
+  "paid through the gateway". The order's history now says "Paid online".
+
+`worker/src/bayarcash.ts`, `worker/src/index.ts`, `app/order/page.tsx`,
+`lib/config.ts`, `scratch/payment-settlement-check.mjs`.
+
 ## v1.49.2 (26-12-2026) — /admin can be signed in to
 
 Since v1.4.0 the admin page has traded the passcode for a cookie at

@@ -196,6 +196,7 @@ export interface StoreConfig {
   shipping_cents: number;
   free_above_cents: number;
   gateway: boolean; // Stage B: true once the Bayarcash secrets are configured
+  gateway_qr?: boolean; // v1.50.0: this Worker can raise DuitNow QR payments
   /** v1.0.0 — hours an unpaid order holds its stock before it is released. */
   hold_hours?: number;
 }
