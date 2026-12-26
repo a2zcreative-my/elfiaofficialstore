@@ -392,8 +392,10 @@ export function SiteFooter() {
               footer is where someone who has finished scrolling looks. */}
           <Link href="/catalog" className="font-medium text-elfia-body">Catalog</Link>
           <Link href="/track" className="font-medium text-elfia-body">Track my order</Link>
-          <Link href="/policies" className="font-medium text-elfia-body">Delivery &amp; returns</Link>
-          <Link href="/policies#privacy" className="font-medium text-elfia-body">Privacy</Link>
+          <Link href="/shipping" className="font-medium text-elfia-body">Shipping</Link>
+          <Link href="/refund" className="font-medium text-elfia-body">Refunds</Link>
+          <Link href="/terms" className="font-medium text-elfia-body">Terms</Link>
+          <Link href="/privacy" className="font-medium text-elfia-body">Privacy</Link>
         </div>
 
         {/* Narrow on purpose. The two floating buttons are fixed to the
@@ -446,8 +448,10 @@ function DesktopFooter({ year }: { year: number }) {
             <div className="mt-3 flex flex-col gap-2 text-sm text-elfia-body">
               <Link href="/track" className="hover:text-elfia-deep">Track my order</Link>
               <Link href="/account" className="hover:text-elfia-deep">My account</Link>
-              <Link href="/policies" className="hover:text-elfia-deep">Delivery &amp; returns</Link>
-              <Link href="/policies#privacy" className="hover:text-elfia-deep">Privacy</Link>
+              <Link href="/shipping" className="hover:text-elfia-deep">Shipping</Link>
+              <Link href="/refund" className="hover:text-elfia-deep">Refunds</Link>
+              <Link href="/terms" className="hover:text-elfia-deep">Terms</Link>
+              <Link href="/privacy" className="hover:text-elfia-deep">Privacy</Link>
             </div>
           </div>
         </div>

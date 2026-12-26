@@ -199,7 +199,8 @@ export default function Checkout() {
             {error && <p className="text-sm font-medium text-red-700">{error}</p>}
             <p className="text-center text-[11px] text-elfia-muted">
               Your details are used to deliver this order — see our{" "}
-              <Link href="/policies" className="underline hover:text-elfia-deep">privacy notice</Link>.
+              <Link href="/privacy" className="underline hover:text-elfia-deep">privacy policy</Link>{" "}
+              and <Link href="/terms" className="underline hover:text-elfia-deep">terms</Link>.
             </p>
           </form>
 
