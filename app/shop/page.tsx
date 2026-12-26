@@ -164,7 +164,7 @@ function ShopInner() {
         )}
 
         {/* the grid */}
-        <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-9 sm:gap-x-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" data-testid="product-grid">
+        <div className="mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:gap-x-3.5 sm:gap-y-9 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" data-testid="product-grid">
           {products === null ? <CardSkeleton n={6} /> : shown.map((p) => <ProductCard key={p.id} p={p} />)}
         </div>
 

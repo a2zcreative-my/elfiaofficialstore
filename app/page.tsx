@@ -412,18 +412,18 @@ export default function Home() {
             <SectionHeader title="Find your shade" href="/shop" />
             {/* The collection tabs (v0.2.0): the coarse Bawal / Shawl split,
                 while /shop does the finer filtering and sorting. */}
-            <div className="flex flex-wrap gap-2" data-testid="category-tabs">
+            <div className="flex flex-wrap gap-6" data-testid="category-tabs">
               {[{ key: "all", label: "All" }, ...chips].map((c) => (
                 <button key={c.key} type="button" aria-pressed={tab === c.key}
-                  className={`h-11 border px-5 text-[15px] font-medium transition-colors ${
-                    tab === c.key ? "border-elfia-deep bg-elfia-deep text-white" : "border-elfia-line text-elfia-body hover:border-elfia-deep"}`}
+                  className={`h-11 border-b-2 text-[15px] transition-colors ${
+                    tab === c.key ? "border-elfia-deep font-semibold text-elfia-deep" : "border-transparent font-medium text-elfia-muted hover:text-elfia-deep"}`}
                   onClick={() => setTab(c.key)}>
                   {c.label}
                   {products && <span className="ml-1.5 text-[13px] opacity-75">{counts(c.key)}</span>}
                 </button>
               ))}
             </div>
-            <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-9 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4" data-testid="product-grid">
+            <div className="mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:grid-cols-3 sm:gap-x-3.5 sm:gap-y-9 lg:grid-cols-4" data-testid="product-grid">
               {products === null
                 ? <CardSkeleton n={8} />
                 : shown.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} />)}

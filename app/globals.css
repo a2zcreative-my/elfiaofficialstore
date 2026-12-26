@@ -208,8 +208,8 @@ main h2 {
 }
 
 /* ---- v1.51.0: the spotlight ----
-   At rest a photo has the catalogue's mauve circle behind the model. Under a
-   cursor the ELFIA wall appears behind her and a light follows the pointer:
+   At rest every photo stands on the same linen and a card is in close on the
+   scarf (.spot-close, lib/look.ts). Under a cursor the ELFIA wall appears behind her and a light follows the pointer:
    .spot-pool lights the wall from behind her, .spot-shade dims the edges in
    front. The shade is clear around the pointer and never darker than 42%, so
    the scarf is never hidden, and no layer takes a tap.
@@ -224,16 +224,6 @@ main h2 {
 }
 .spot > * {
   pointer-events: none;
-}
-.spot-disc {
-  position: absolute;
-  top: 52%;
-  left: 50%;
-  width: 78%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--color-elfia-mauve);
-  transform: translate(-50%, -50%);
 }
 /* The uploaded wall prints ELFIA low and tone on tone, where the model's head
    hides it. It is drawn a little taller than the photo and pulled up, with
@@ -280,6 +270,19 @@ main h2 {
   height: 100%;
   object-fit: cover;
   object-position: top;
+}
+.spot-close .spot-photo {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: auto;
+  transform: var(--close);
+  transform-origin: 0 0;
+  transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.spot-close[data-lit] .spot-photo,
+a:focus-visible .spot-close .spot-photo {
+  transform: none;
 }
 .spot[data-lit] .spot-wall,
 a:focus-visible .spot-wall {
