@@ -7,6 +7,8 @@
  * server-side — a stale cached page can never show an old bank account.
  */
 
+import type { AddressParts } from "@/lib/address";
+
 export const STORE = {
   name: "ELFIA OFFICIAL STORE",
   /* v1.5.2 — the CEO: "ELFIA branding name is First Sight, Forever Yours". */
@@ -568,7 +570,8 @@ const forgetLegacy = (key: string): void => {
   try { window.localStorage.removeItem(key); } catch { /* private mode */ }
 };
 
-export interface CheckoutDraft { name: string; phone: string; address: string; email: string; notes: string }
+/** `address` is the old single box (before v1.56.0); `parts` replaced it. */
+export interface CheckoutDraft { name: string; phone: string; address: string; parts: AddressParts; email: string; notes: string }
 
 export const readDraft = (): Partial<CheckoutDraft> => {
   try {

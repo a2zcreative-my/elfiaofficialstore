@@ -188,6 +188,36 @@ try {
   ok("the portal cancels an unpaid order once", (await act(o, { action: "cancel" })).status === 200 && (await act(o, { action: "cancel" })).status === 409 && (await stock()) === s1 + 1);
   o = await order(); a = await pay(o); intents.delete(a);
   ok("no answer from the bank: the portal does not cancel", (await codeOf(await act(o, { action: "cancel" }))) === "payment_unsure" && (await row(o)).status === "pending_payment");
+
+  /* v1.56.0 — the address line by line, and the customer's own change of it */
+  const good = { unit: " 08-01-02, ", street: "Persiaran  Indahpura 6", area: "", postcode: "81000", city: "Kulai", state: "Johor" };
+  const place = async (address_parts, phone = "0129990000") => call("/orders", "POST",
+    { customer: { name: "A", phone, address: "ignored", address_parts }, items: [{ id: pid, qty: 1 }] }, { "CF-Connecting-IP": `10.1.0.${++n % 250}` });
+  s1 = await stock();
+  for (const [what, bad] of [["no unit", { unit: " , " }], ["no street", { street: "6" }], ["a short postcode", { postcode: "8100" }],
+    ["a postcode that does not exist", { postcode: "99999" }], ["no city", { city: "" }], ["an unknown state", { state: "Texas" }],
+    ["a postcode from another state", { state: "Selangor" }]]) ok(`an order with ${what} is refused`, (await place({ ...good, ...bad })).status === 400);
+  ok("no parts, or a short phone, is refused", (await place(null)).status === 400 && (await place(good, "0123")).status === 400);
+  ok("a refused order takes no stock", (await stock()) === s1);
+  o = await (await place({ ...good, state: "Selangor", confirmed: true })).json();
+  ok("a confirmed postcode and state are accepted", (await row(o)).address === "08-01-02\nPersiaran Indahpura 6\n81000 Kulai\nSelangor", JSON.stringify(o));
+  const move = (o, parts, was, headers) => call(`/orders/${o.token}/address`, "PUT", { address_parts: parts, was }, headers);
+  w = await row(o);
+  e1 = await move(o, { ...good, area: "Bandar Indahpura" }, w.address); e2 = await row(o);
+  ok("the customer changes the address and nothing else", e1.status === 200 && e2.address === "08-01-02\nPersiaran Indahpura 6\nBandar Indahpura\n81000 Kulai\nJohor"
+    && e2.total_cents === w.total_cents && e2.phone === w.phone && e2.customer_name === w.customer_name && e2.status === w.status);
+  ok("it is in the history, and the feed resends it", Boolean(e2.updated_at)
+    && /changed by the customer/.test((await db.prepare("SELECT note FROM order_events WHERE order_id = ? ORDER BY id DESC").bind(e2.id).first()).note));
+  ok("a stale page does not overwrite it", (await codeOf(await move(o, good, w.address))) === "conflict" && (await row(o)).address === e2.address);
+  ok("a bad address, another site and a wrong link are refused", (await move(o, { ...good, unit: "" }, e2.address)).status === 400
+    && (await move(o, good, e2.address, { Origin: "https://evil.example" })).status === 403 && (await move({ token: "0".repeat(32) }, good)).status === 404
+    && (await row(o)).address === e2.address);
+  for (const [st, code] of [["payment_review", 200], ["paid", 409], ["shipped", 409], ["completed", 409], ["cancelled", 409]]) {
+    await db.prepare("UPDATE orders SET status = ?, address = 'old' WHERE token = ?").bind(st, o.token).run();
+    const r = await move(o, good, "old");
+    ok(`address change while ${st}: ${code === 200 ? "allowed" : "refused"}`, r.status === code && ((await row(o)).address === "old") === (code !== 200));
+  }
+
   let mismatch = 0, sent = 0;
   for (let i = 0; i < 40; i++) {
     o = await order();

@@ -1,3 +1,22 @@
+## v1.56.0 (27-12-2026) — an address that can be delivered to
+
+The owner: each line must be filled in correctly so a parcel is not sent to the
+wrong place, and customers can edit the address until the order is prepared.
+
+- **Line by line.** Checkout and the account page ask for the unit, street,
+  area, postcode, city and state separately. The page and the server check them
+  with the same rules (`lib/address.ts`), and the page shows the finished label.
+- **Postcode and state.** The postcode fills in the state. If they disagree the
+  customer must fix one or tick to confirm, as some border towns do differ.
+- **Change address** on the order page until payment is confirmed. After that
+  the shop is packing, and the page points to WhatsApp.
+- A phone number needs 9 to 15 digits.
+- An address from the old single box is shown to copy from, never split by
+  guesswork.
+
+The order still stores one text, so the portal needs no change; an edit reaches
+it with the next read. No database change.
+
 ## v1.55.0 (27-12-2026) — an unpaid order can be corrected from the portal
 
 The owner wants to see the website orders in the portal, adjust the postage

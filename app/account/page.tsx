@@ -20,6 +20,8 @@
  * steal.
  */
 import Link from "next/link";
+import { AddressFields, focusFirstError } from "./../address-fields";
+import { EMPTY_ADDRESS, addressBlank, checkAddress, formatAddress, parseAddress, type AddressErrors, type AddressParts } from "@/lib/address";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -46,7 +48,23 @@ export default function AccountPage() {
      their way; the list draws skeleton rows until the first answer lands. */
   const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [form, setForm] = useState({ name: "", email: "", password: "", phone: "", address: "", website: "" });
+  const [form, setForm] = useState({ name: "", email: "", password: "", phone: "", website: "" });
+  /* v1.56.0 — the address line by line, for sign-up and for saved details. */
+  const [parts, setParts] = useState<AddressParts>(EMPTY_ADDRESS);
+  const [addrErrors, setAddrErrors] = useState<AddressErrors>({});
+  const showAddress = (text: string | null) => { setParts(parseAddress(text) ?? EMPTY_ADDRESS); setAddrErrors({}); };
+  const changeAddress = (next: AddressParts) => {
+    setParts(next); setSaved("");
+    if (Object.keys(addrErrors).length) setAddrErrors(addressBlank(next) ? {} : checkAddress(next));
+  };
+  /* Blank is allowed here; half an address is not. */
+  const addressBad = (form: HTMLElement): boolean => {
+    const bad = addressBlank(parts) ? {} : checkAddress(parts);
+    setAddrErrors(bad);
+    if (Object.keys(bad).length === 0) return false;
+    focusFirstError(form);
+    return true;
+  };
   /* v1.3.0 — PDPA marketing consent at sign-up. Default OFF, never pre-ticked. */
   const [marketing, setMarketing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -69,7 +87,7 @@ export default function AccountPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((j: { customer: Account } | null) => {
         setMe(j?.customer ?? null);
-        if (j?.customer) void loadOrders();
+        if (j?.customer) { showAddress(j.customer.address); void loadOrders(); }
       })
       .catch(() => setMe(null));
     void fetch("/api/v1/store-config").then((r) => (r.ok ? r.json() : null))
@@ -78,17 +96,18 @@ export default function AccountPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mode === "signup" && addressBad(e.currentTarget as HTMLElement)) return;
     setBusy(true); setError("");
     try {
       const r = await fetch(`/api/v1/auth/${mode === "signup" ? "signup" : "login"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(mode === "signup" ? { ...form, marketing } : { email: form.email, password: form.password }),
+        body: JSON.stringify(mode === "signup" ? { ...form, ...(addressBlank(parts) ? {} : { address: formatAddress(parts), address_parts: parts }), marketing } : { email: form.email, password: form.password }),
       });
       const j = (await r.json()) as { customer?: Account; error?: { message?: string } };
       if (!r.ok || !j.customer) { setError(j.error?.message ?? "Something went wrong."); setBusy(false); return; }
-      setMe(j.customer);
-      setForm({ name: "", email: "", password: "", phone: "", address: "", website: "" });
+      setMe(j.customer); showAddress(j.customer.address);
+      setForm({ name: "", email: "", password: "", phone: "", website: "" });
       void loadOrders();
     } catch { setError("Network problem — please try again."); }
     setBusy(false);
@@ -97,12 +116,19 @@ export default function AccountPage() {
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (me === null || me === "loading") return;
+    if (addressBad(e.currentTarget as HTMLElement)) return;
+    /* Left blank under an address from the old single box, that one is kept. */
+    const address = !addressBlank(parts) ? { address: formatAddress(parts), address_parts: parts }
+      : me.address && !parseAddress(me.address) ? {} : { address: "" };
     setBusy(true); setSaved("");
     const r = await fetch("/api/v1/auth/me", {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: me.name, phone: me.phone, address: me.address }),
+      body: JSON.stringify({ name: me.name, phone: me.phone, ...address }),
     });
-    if (r.ok) { setMe(((await r.json()) as { customer: Account }).customer); setSaved("Saved."); }
+    if (r.ok) {
+      const { customer } = (await r.json()) as { customer: Account };
+      setMe(customer); showAddress(customer.address); setSaved("Saved.");
+    }
     setBusy(false);
   };
 
@@ -131,7 +157,7 @@ export default function AccountPage() {
 
   const signOut = async () => {
     await fetch("/api/v1/auth/logout", { method: "POST" });
-    setMe(null); setOrders([]); setOrdersLoaded(false);
+    setMe(null); showAddress(null); setOrders([]); setOrdersLoaded(false);
   };
 
   /* v1.44.0 — skeleton until the first fetch lands. Drawn in the signed-in
@@ -245,11 +271,7 @@ export default function AccountPage() {
                   <input className={inputClass} value={form.phone} maxLength={40} inputMode="tel" autoComplete="tel"
                     onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
                 </label>
-                <label className="mt-4 block">
-                  <span className={labelClass}>Delivery address (optional)</span>
-                  <textarea className={`${inputClass} h-20 py-2`} value={form.address} maxLength={500}
-                    onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} />
-                </label>
+                <div className="mt-4"><AddressFields value={parts} onChange={changeAddress} errors={addrErrors} optional /></div>
                 <label className="mt-4 flex items-start gap-2.5 rounded-xl bg-elfia-cream px-3 py-2.5">
                   <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)}
                     className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-elfia-deep" />
@@ -474,11 +496,10 @@ export default function AccountPage() {
               <input className={inputClass} value={me.phone ?? ""} maxLength={40} inputMode="tel"
                 onChange={(e) => setMe({ ...me, phone: e.target.value })} />
             </label>
-            <label className="mt-4 block">
-              <span className={labelClass}>Delivery address</span>
-              <textarea className={`${inputClass} h-24 py-2.5`} value={me.address ?? ""} maxLength={500}
-                onChange={(e) => setMe({ ...me, address: e.target.value })} />
-            </label>
+            <div className="mt-4">
+              <AddressFields value={parts} onChange={changeAddress} errors={addrErrors} optional
+                oldText={me.address && !parseAddress(me.address) ? me.address : null} />
+            </div>
             <div className="mt-4 flex items-center gap-3">
               <button type="submit" className={btnClass} disabled={busy}>{busy ? "Saving…" : "Save details"}</button>
               {saved && <span className="text-xs font-medium text-emerald-700">{saved}</span>}

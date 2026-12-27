@@ -25,6 +25,7 @@
  * replaced Billplz at the CEO's decision; the routes kept their reasoning.
  */
 import pkg from "../../package.json";
+import { checkAddress, formatAddress, phoneLooksRight, tidyAddress } from "../../lib/address";
 import {
   bayarcashCallbackOk, bayarcashCheck, bayarcashConfigured, bayarcashCreateIntent,
   bayarcashFailureHint, bayarcashPaidFor, bayarcashReady,
@@ -134,6 +135,16 @@ const str = (v: unknown, max: number): string | null => {
   const t = v.trim();
   return t.length > 0 && t.length <= max ? t : null;
 };
+
+/** v1.56.0 — the address as the page's separate fields, checked by the same
+    rules the page uses. A page opened before this release still sends one text,
+    which is taken as before. `null` = none given. */
+function readAddress(from: Record<string, unknown> | null | undefined): { address: string | null } | { bad: string } {
+  if (from?.address_parts === undefined) return { address: str(from?.address, 500) };
+  const parts = tidyAddress(from.address_parts);
+  const bad = Object.values(checkAddress(parts))[0];
+  return bad ? { bad } : { address: formatAddress(parts) };
+}
 
 const intVar = (v: string | undefined, fallback: number): number => {
   const n = Number(v);
@@ -496,7 +507,7 @@ const MAX_SHIPPING_CENTS = 100_000;
  *  - `was` is what the person had on screen. If the order moved since, the
  *    write matches no row and nothing changes.
  */
-async function editOrder(env: Env, o: OrderRow, body: Record<string, unknown> | null): Promise<Response> {
+async function editOrder(env: Env, o: OrderRow, body: Record<string, unknown> | null, by: "shop" | "customer" = "shop"): Promise<Response> {
   if (o.status !== "pending_payment" && o.status !== "payment_review") {
     return err("invalid_input", `Only an unpaid order can be edited. This one is ${o.status}.`, 409);
   }
@@ -545,7 +556,7 @@ async function editOrder(env: Env, o: OrderRow, body: Record<string, unknown> | 
   const rm = (c: number): string => `RM ${(c / 100).toFixed(2)}`;
   await recordOrderEvent(env, o.id, o.status, [
     moved ? `Postage changed from ${rm(o.shipping_cents)} to ${rm(shipping)} — new total ${rm(total)}` : null,
-    name !== o.customer_name || phone !== o.phone || address !== o.address ? "Delivery details updated by the shop" : null,
+    name !== o.customer_name || phone !== o.phone || address !== o.address ? by === "customer" ? "Delivery address changed by the customer" : "Delivery details updated by the shop" : null,
   ].filter(Boolean).join(". "));
   return json({
     ok: true, status: o.status, customer_name: name, phone, address,
@@ -1140,8 +1151,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (str(body.customer?.website, 500)) return json({ ok: true }); // honeypot
       const name = str(body.customer?.name, 120);
       const phone = str(body.customer?.phone, 40);
-      const address = str(body.customer?.address, 500);
+      const given = readAddress(body.customer);
+      if ("bad" in given) return err("invalid_input", given.bad, 400);
+      const address = given.address;
       if (!name || !phone || !address) return err("invalid_input", "Name, phone and address are required", 400);
+      if (!phoneLooksRight(phone)) return err("invalid_input", "That phone number looks incomplete", 400);
 
       /* v1.0.0 — the two rules that stop an order costing the shop nothing to
          place. Neither can touch a customer who is actually buying. */
@@ -1563,13 +1577,15 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (password.length > 200) return err("invalid_input", "That password is too long.", 400);
 
       const phone = str(body?.phone, 40);
+      const given = readAddress(body);
+      if ("bad" in given) return err("invalid_input", given.bad, 400);
       const { hash, salt, iter } = await hashPassword(password);
       let created: { id: number } | null = null;
       try {
         created = await env.DB.prepare(
           `INSERT INTO customers (email, name, phone, phone_digits, address, pw_hash, pw_salt, pw_iter)
            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id`,
-        ).bind(email, name, phone, normalisePhone(phone), str(body?.address, 500), hash, salt, iter)
+        ).bind(email, name, phone, normalisePhone(phone), given.address, hash, salt, iter)
          .first<{ id: number }>();
       } catch (e) {
         /* Two very different failures land here and must not share a message:
@@ -1596,7 +1612,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       }
 
       const token = await createSession(env, created.id, request.headers.get("User-Agent"));
-      return new Response(JSON.stringify({ customer: { id: created.id, email, name, phone, address: str(body?.address, 500) } }), {
+      return new Response(JSON.stringify({ customer: { id: created.id, email, name, phone, address: given.address } }), {
         status: 201,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Set-Cookie": sessionCookie(token, url) },
       });
@@ -1661,7 +1677,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const name = str(body?.name, 120) ?? me.name;
       const phone = body?.phone === undefined ? me.phone : str(body.phone, 40);
-      const address = body?.address === undefined ? me.address : str(body.address, 500);
+      const given = body?.address === undefined && body?.address_parts === undefined ? { address: me.address } : readAddress(body);
+      if ("bad" in given) return err("invalid_input", given.bad, 400);
+      const address = given.address;
       await env.DB.prepare(
         `UPDATE customers SET name = ?1, phone = ?2, phone_digits = ?3, address = ?4 WHERE id = ?5`,
       ).bind(name, phone, normalisePhone(phone), address, me.id).run();
@@ -1838,6 +1856,31 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         }
       }
       return applyOrderAction(env, ctx, o, "cancel", null, { from: ["pending_payment"], note: "Cancelled by the customer" });
+    }
+
+    /* ---- the customer corrects the address (v1.56.0) ----
+       Until payment is confirmed. After that the page says "We are packing
+       your order", and a label may already carry the old address, so a change
+       goes to a person on WhatsApp. editOrder holds the rule and checks the
+       status again in its write; updated_at takes the change to the portal. */
+    const addrMatch = path.match(/^\/orders\/([a-f0-9]{32})\/address$/);
+    if (addrMatch && method === "PUT") {
+      if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const o = await env.DB.prepare(`SELECT * FROM orders WHERE token = ?1`)
+        .bind(addrMatch[1]).first<OrderRow>();
+      if (!o) return err("not_found", "Order not found", 404);
+      if (o.status === "cancelled") return err("cancelled", "This order was cancelled, so its address cannot change.", 409);
+      if (o.status !== "pending_payment" && o.status !== "payment_review") {
+        return err("preparing", "We are already preparing this order, so its address cannot be changed here. Please WhatsApp us straight away.", 409);
+      }
+      const given = readAddress({ address_parts: body?.address_parts ?? null });
+      if ("bad" in given) return err("invalid_input", given.bad, 400);
+      if (given.address === o.address) return json({ ok: true, address: o.address });
+      const burst = await hitLimit(env, `address:${o.id}`, 10, 60);
+      if (!burst.allowed) return err("too_many", "This address was changed many times in the last hour. Please WhatsApp us instead.", 429);
+      const done = await editOrder(env, o, { address: given.address, was: { address: body?.was } }, "customer");
+      return done.ok ? json({ ok: true, address: given.address }) : done;
     }
 
     const rcptMatch = path.match(/^\/orders\/([a-f0-9]{32})\/receipt$/);
