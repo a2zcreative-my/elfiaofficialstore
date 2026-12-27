@@ -27,6 +27,7 @@
   --color-elfia-deep: #330a0f; /* buttons, prices, active state */
   --color-elfia-deeper: #5c1c28; /* hover */
   --color-elfia-gold: #7f5a24; /* member / exclusive marks */
+  --color-elfia-sale: #b3182a; /* flash sale saving, nothing else */
 
   /* Type: Oranienbaum is the closest open face to the logo's tall, high
      contrast letters. Both files are served by the shop itself. */

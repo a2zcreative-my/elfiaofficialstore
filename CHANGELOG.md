@@ -1,3 +1,10 @@
+## v1.54.2 (27-12-2026) — a new flash sale tag
+
+The owner found the red "FLASH" pill unattractive and picked a two-part tag
+from three drawn on a real card: the saving ("-51%") in red, the time left in
+white. The percentage comes from the two prices, rounded down. The product page
+has a larger one. `app/ui.tsx`, `app/globals.css`.
+
 ## v1.54.1 (27-12-2026) — the Mocha card is no longer cut off
 
 The owner: "cut off not properly". The close-up on the Mocha card cut through
