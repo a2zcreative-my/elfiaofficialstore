@@ -26,13 +26,13 @@ const entry = path.resolve(process.argv[2] ?? path.join(root, "worker/src/index.
 const out = await build({ entryPoints: [entry], bundle: true, format: "esm", write: false, logLevel: "error" });
 
 /* Made up fresh each run, so nothing here even looks like a credential. */
-const SECRET = randomUUID(), KEY = randomUUID();
+const SECRET = randomUUID(), KEY = randomUUID(), BRIDGE = randomUUID();
 const intents = new Map();
 const mf = new Miniflare(options({
   workers: [{ name: "shop", modules: true, script: out.outputFiles[0].text, compatibilityDate: "2026-07-01",
   d1Databases: ["DB"], r2Buckets: ["MEDIA"],
   bindings: {
-    ADMIN_KEY: KEY, BAYARCASH_PAT: "x", BAYARCASH_PORTAL: "x", BAYARCASH_SECRET: SECRET,
+    ADMIN_KEY: KEY, BRIDGE_KEY: BRIDGE, BAYARCASH_PAT: "x", BAYARCASH_PORTAL: "x", BAYARCASH_SECRET: SECRET,
     BAYARCASH_SANDBOX: "1", STORE_URL: "https://shop.test", MAX_OPEN_ORDERS: "99",
   },
   outboundService: async (req) => {
@@ -156,6 +156,78 @@ try {
   o = await order();
   ok("another website cannot cancel it", (await mine(o, "cancel", { Origin: "https://evil.test" })).status === 403 && (await row(o)).status === "pending_payment");
   ok("an unknown order is not found", (await mine({ token: "f".repeat(32) })).status === 404);
+
+  console.log("\nthe portal corrects an unpaid order (v1.55.0)");
+  const act = (o, body, key = BRIDGE) => call(`/bridge/orders/${o.order_number}`, "POST", body, { "X-Bridge-Key": key });
+  const edit = (o, body, key) => act(o, { action: "edit", ...body }, key);
+  o = await order(); let w = await row(o);
+  let e1 = await edit(o, { shipping_cents: 350, was: { shipping_cents: w.shipping_cents } });
+  let e2 = await row(o);
+  ok("postage changes and the total follows it", e1.status === 200 && e2.shipping_cents === 350 && e2.total_cents === e2.subtotal_cents + 350 && (await e1.json()).total_cents === e2.total_cents);
+  ok("the change is in the order's history, and the feed resends it", Boolean(e2.updated_at)
+    && /new total RM 53\.50/.test((await db.prepare("SELECT note FROM order_events WHERE order_id = ? ORDER BY id DESC").bind(e2.id).first()).note));
+  ok("a total sent in is ignored", (await edit(o, { shipping_cents: 400, total_cents: 1 })).status === 200 && (await row(o)).total_cents === 5400);
+  ok("a stale screen is refused", (await codeOf(await edit(o, { shipping_cents: 100, was: { shipping_cents: 350 } }))) === "conflict" && (await row(o)).shipping_cents === 400);
+  for (const bad of [-1, 1.5, "300", 100001, null]) ok(`postage ${JSON.stringify(bad)} is refused`, (await edit(o, { shipping_cents: bad })).status === 400 && (await row(o)).shipping_cents === 400);
+  ok("free postage is allowed", (await edit(o, { shipping_cents: 0 })).status === 200 && (await row(o)).total_cents === 5000);
+  s1 = await stock();
+  e1 = await edit(o, { customer_name: "B", phone: "+60 12-999 8888", address: "New place" }); e2 = await row(o);
+  ok("name, phone and address change, stock and items do not", e1.status === 200 && e2.customer_name === "B" && e2.address === "New place" && e2.phone_digits === "60129998888" && (await stock()) === s1 && e2.items === w.items);
+  ok("an empty address or a short phone is refused", (await edit(o, { address: " " })).status === 400 && (await edit(o, { phone: "123" })).status === 400);
+  ok("nothing changed is said", (await edit(o, {})).status === 400);
+  ok("the wrong key cannot edit", (await edit(o, { shipping_cents: 1 }, "nope")).status !== 200 && (await row(o)).shipping_cents === 0);
+  a = await pay(o);
+  ok("an open bank page locks the postage, not the address", intents.get(a).amount === "50.00" && (await codeOf(await edit(o, { shipping_cents: 500 }))) === "payment_open"
+    && (await edit(o, { address: "Third" })).status === 200 && (await row(o)).total_cents === 5000);
+  settleAtBank(a);
+  ok("the portal's cancel loses to money that just landed", (await codeOf(await act(o, { action: "cancel" }))) === "already_paid" && (await row(o)).status === "paid");
+  ok("a paid order cannot be edited or cancelled", (await edit(o, { address: "Z" })).status === 409 && (await act(o, { action: "cancel" })).status === 409 && (await row(o)).status === "paid");
+  o = await order(); await db.prepare("UPDATE orders SET status = 'payment_review' WHERE token = ?").bind(o.token).run();
+  ok("a receipt already sent locks the postage", (await codeOf(await edit(o, { shipping_cents: 5 }))) === "receipt_sent" && (await edit(o, { address: "Y" })).status === 200);
+  o = await order(); s1 = await stock();
+  ok("the portal cancels an unpaid order once", (await act(o, { action: "cancel" })).status === 200 && (await act(o, { action: "cancel" })).status === 409 && (await stock()) === s1 + 1);
+  o = await order(); a = await pay(o); intents.delete(a);
+  ok("no answer from the bank: the portal does not cancel", (await codeOf(await act(o, { action: "cancel" }))) === "payment_unsure" && (await row(o)).status === "pending_payment");
+
+  /* v1.56.0 — the address line by line, and the customer's own change of it */
+  const good = { unit: " 08-01-02, ", street: "Persiaran  Indahpura 6", area: "", postcode: "81000", city: "Kulai", state: "Johor" };
+  const place = async (address_parts, phone = "0129990000") => call("/orders", "POST",
+    { customer: { name: "A", phone, address: "ignored", address_parts }, items: [{ id: pid, qty: 1 }] }, { "CF-Connecting-IP": `10.1.0.${++n % 250}` });
+  s1 = await stock();
+  for (const [what, bad] of [["no unit", { unit: " , " }], ["no street", { street: "6" }], ["a short postcode", { postcode: "8100" }],
+    ["a postcode that does not exist", { postcode: "99999" }], ["no city", { city: "" }], ["an unknown state", { state: "Texas" }],
+    ["a postcode from another state", { state: "Selangor" }]]) ok(`an order with ${what} is refused`, (await place({ ...good, ...bad })).status === 400);
+  ok("no parts, or a short phone, is refused", (await place(null)).status === 400 && (await place(good, "0123")).status === 400);
+  ok("a refused order takes no stock", (await stock()) === s1);
+  o = await (await place({ ...good, state: "Selangor", confirmed: true })).json();
+  ok("a confirmed postcode and state are accepted", (await row(o)).address === "08-01-02\nPersiaran Indahpura 6\n81000 Kulai\nSelangor", JSON.stringify(o));
+  const move = (o, parts, was, headers) => call(`/orders/${o.token}/address`, "PUT", { address_parts: parts, was }, headers);
+  w = await row(o);
+  e1 = await move(o, { ...good, area: "Bandar Indahpura" }, w.address); e2 = await row(o);
+  ok("the customer changes the address and nothing else", e1.status === 200 && e2.address === "08-01-02\nPersiaran Indahpura 6\nBandar Indahpura\n81000 Kulai\nJohor"
+    && e2.total_cents === w.total_cents && e2.phone === w.phone && e2.customer_name === w.customer_name && e2.status === w.status);
+  ok("it is in the history, and the feed resends it", Boolean(e2.updated_at)
+    && /changed by the customer/.test((await db.prepare("SELECT note FROM order_events WHERE order_id = ? ORDER BY id DESC").bind(e2.id).first()).note));
+  ok("a stale page does not overwrite it", (await codeOf(await move(o, good, w.address))) === "conflict" && (await row(o)).address === e2.address);
+  ok("a bad address, another site and a wrong link are refused", (await move(o, { ...good, unit: "" }, e2.address)).status === 400
+    && (await move(o, good, e2.address, { Origin: "https://evil.example" })).status === 403 && (await move({ token: "0".repeat(32) }, good)).status === 404
+    && (await row(o)).address === e2.address);
+  for (const [st, code] of [["payment_review", 200], ["paid", 409], ["shipped", 409], ["completed", 409], ["cancelled", 409]]) {
+    await db.prepare("UPDATE orders SET status = ?, address = 'old' WHERE token = ?").bind(st, o.token).run();
+    const r = await move(o, good, "old");
+    ok(`address change while ${st}: ${code === 200 ? "allowed" : "refused"}`, r.status === code && ((await row(o)).address === "old") === (code !== 200));
+  }
+
+  let mismatch = 0, sent = 0;
+  for (let i = 0; i < 40; i++) {
+    o = await order();
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const [p] = await Promise.all([wait(i % 4).then(() => call(`/orders/${o.token}/pay`)), wait((i >> 2) % 4).then(() => edit(o, { shipping_cents: 900 }))]);
+    if (p.status !== 200) continue;
+    sent++;
+    if (Math.round(Number(intents.get((await p.json()).url.split("/").pop()).amount) * 100) !== (await row(o)).total_cents) mismatch++;
+  }
+  ok(`edit and Pay at the same moment, 40 times: nobody pays an old total (${sent} sent to the bank)`, sent > 0 && mismatch === 0, `${mismatch} wrong`);
 
   console.log("\nphone number alone (v1.54.0)");
   const from = (p, body, ip) => call(p, "POST", body, { "CF-Connecting-IP": ip });

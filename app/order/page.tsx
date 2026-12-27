@@ -16,6 +16,8 @@
       · Bank transfer + receipt — always.
     Nothing else is drawn. An e-wallet logo on a page that cannot take an
     e-wallet is a promise the shop would have to break. */
+import { AddressFields, focusFirstError } from "./../address-fields";
+import { EMPTY_ADDRESS, checkAddress, parseAddress, type AddressErrors, type AddressParts } from "@/lib/address";
 import { currentBrowser, escapeHatch, type InAppBrowser } from "@/lib/in-app-browser";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -454,6 +456,30 @@ function OrderInner() {
   const [askCancel, setAskCancel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [changeMsg, setChangeMsg] = useState("");
+  /* v1.56.0 — the address, until payment is confirmed and packing starts. */
+  const [parts, setParts] = useState<AddressParts | null>(null);
+  const [addrErrors, setAddrErrors] = useState<AddressErrors>({});
+  const [addrMsg, setAddrMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const saveAddress = async (e: React.FormEvent<HTMLFormElement>, was: string) => {
+    e.preventDefault();
+    if (!parts) return;
+    const bad = checkAddress(parts);
+    setAddrErrors(bad); setAddrMsg(null);
+    if (Object.keys(bad).length) { focusFirstError(e.currentTarget); return; }
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/v1/orders/${encodeURIComponent(token)}/address`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address_parts: parts, was }),
+      });
+      const j = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+      if (r.ok) { setParts(null); setAddrMsg({ ok: true, text: "Address updated." }); }
+      else setAddrMsg({ ok: false, text: j?.error?.message ?? "We couldn't change the address. Please try again." });
+      await load();   // also after a refusal: it may just have been paid
+    } catch {
+      setAddrMsg({ ok: false, text: "Network problem. Please check your connection and try again." });
+    }
+    setBusy(false);
+  };
   const orderAgain = async (items: OrderView["items"]) => {
     const missing = await refillCart(items);
     if (missing === null) setChangeMsg("We couldn't fill your cart just now. Please press Order again.");
@@ -786,8 +812,29 @@ function OrderInner() {
             <Icon name="pin" size={15} className="text-elfia-rose" /> Delivering to
           </p>
           <p className="mt-1.5 text-xs leading-relaxed text-elfia-muted">
-            {order.customer_name} · {order.phone}<br />{order.address}
+            {order.customer_name} · {order.phone}<br /><span className="break-words whitespace-pre-line">{order.address}</span>
           </p>
+          {awaitingPayment && !parts && (
+            <>
+              <button type="button" className={`${btnGhost} mt-3 w-full`}
+                onClick={() => { setAddrMsg(null); setAddrErrors({}); setParts(parseAddress(order.address) ?? EMPTY_ADDRESS); }}>
+                Change address
+              </button>
+              <p className="mt-2 text-[11px] text-elfia-muted">You can change it until your payment is confirmed and we start packing.</p>
+            </>
+          )}
+          {awaitingPayment && parts && (
+            <form className="mt-4 border-t border-elfia-line pt-4" noValidate onSubmit={(e) => void saveAddress(e, order.address)}>
+              <AddressFields value={parts} errors={addrErrors} oldText={parseAddress(order.address) ? null : order.address}
+                onChange={(next) => { setParts(next); if (Object.keys(addrErrors).length) setAddrErrors(checkAddress(next)); }} />
+              <button type="submit" className={`${btnClass} mt-4 w-full`} disabled={busy}>{busy ? "Saving…" : "Save address"}</button>
+              <button type="button" className="mt-1 h-11 w-full text-sm font-semibold text-elfia-deep underline underline-offset-2"
+                disabled={busy} onClick={() => { setParts(null); setAddrMsg(null); }}>
+                Keep the current address
+              </button>
+            </form>
+          )}
+          {addrMsg && <p role="status" className={`mt-3 text-xs font-medium ${addrMsg.ok ? "text-emerald-700" : "text-red-700"}`}>{addrMsg.text}</p>}
         </div>
 
         {/* ---- changed your mind? (v1.54.0) ----
@@ -828,7 +875,7 @@ function OrderInner() {
         )}
         {(order.status === "payment_review" || order.status === "paid") && (
           <p className="mt-4 text-center text-xs text-elfia-muted">
-            Need to cancel or change this order?{" "}
+            {order.status === "paid" ? "Wrong address, or need to change this order?" : "Need to cancel or change this order?"}{" "}
             <a className="font-semibold text-elfia-deep underline" rel="noopener noreferrer" target="_blank"
               href={`https://wa.me/${order.config.whatsapp_digits}?text=${encodeURIComponent(`Hi ELFIA! I would like to cancel or change my order ${order.order_number}.`)}`}>
               WhatsApp us

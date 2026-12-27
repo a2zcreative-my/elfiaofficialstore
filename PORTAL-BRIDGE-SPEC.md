@@ -233,10 +233,24 @@ X-Bridge-Key: <key>
 | `complete` | `shipped` | `completed` | |
 | `cancel` | `pending_payment`, `payment_review` | `cancelled` | puts the reserved stock back and mirrors the movement to feed B |
 | `update_tracking` (v1.43.0) | `shipped` | *(unchanged)* | corrects the number after the parcel is gone |
+| `edit` (v1.55.0) | `pending_payment`, `payment_review` | *(unchanged)* | postage, name, phone, address; see below |
 
 Courier keys: `jnt`, `ninjavan`, `poslaju`, `flash`, `citylink`, `dhl`. An
 unrecognised key is dropped rather than stored, so the customer is never
 shown a dead link.
+
+**`edit`** takes any of `customer_name`, `phone`, `address` and
+`shipping_cents` (whole sen, 0 to 100000), plus `was` with the values the
+person had on screen. A value that moved since answers 409 `conflict` and
+nothing changes. The shop works out the total; one that is sent is ignored.
+Items never change here: cancel and order again. Postage is refused once the
+customer has sent a receipt (`receipt_sent`) or opened an online payment page
+(`payment_open`), because that page still charges the old total. The answer
+carries the name, phone, address, postage and total now on the order.
+
+Since v1.55.0 `cancel` asks the bank first, as the customer's own cancel does:
+409 `already_paid` if the money has just landed, 503 `payment_unsure` if the
+bank did not answer.
 
 **A paid order is never cancelled through this route.** Refunds are a money
 decision made by a human, and the store answers 409 with that sentence in it.

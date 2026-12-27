@@ -24,10 +24,18 @@ import {
 } from "@/lib/config";
 
 import { Icon, Photo, Skel } from "./../ui";
+import { AddressFields, focusFirstError } from "./../address-fields";
+import { EMPTY_ADDRESS, addressBlank, checkAddress, formatAddress, parseAddress, phoneLooksRight, type AddressErrors, type AddressParts } from "@/lib/address";
 
 export default function Checkout() {
   const router = useRouter();
-  const [form, setForm] = useState({ name: "", phone: "", address: "", email: "", notes: "", website: "" });
+  const [form, setForm] = useState({ name: "", phone: "", email: "", notes: "", website: "" });
+  /* v1.56.0 — one checked field per line of the address. `oldText` is one from
+     the old single box, shown for the customer to copy from. */
+  const [parts, setParts] = useState<AddressParts>(EMPTY_ADDRESS);
+  const [oldText, setOldText] = useState("");
+  const [addrErrors, setAddrErrors] = useState<AddressErrors>({});
+  const [phoneError, setPhoneError] = useState("");
   /* v1.3.0 — PDPA marketing consent. Default OFF, never pre-ticked, not kept
      in the draft: consent is a decision made on this order, not a leftover. */
   const [marketing, setMarketing] = useState(false);
@@ -60,8 +68,10 @@ export default function Checkout() {
       .then((j: StoreConfig) => setConfig(j)).catch(() => null);
 
     // Whatever they had typed before the refresh.
-    const draft = readDraft();
+    const { address: typed, parts: draftParts, ...draft } = readDraft();
     if (Object.keys(draft).length) setForm((f) => ({ ...f, ...draft }));
+    if (draftParts) setParts({ ...EMPTY_ADDRESS, ...draftParts });
+    else if (typed) setOldText(typed);
     // …and, if they are signed in, their saved details fill any gaps.
     void fetch("/api/v1/auth/me")
       .then((r) => (r.ok ? r.json() : null))
@@ -72,9 +82,11 @@ export default function Checkout() {
           ...f,
           name: f.name || j.customer.name,
           phone: f.phone || (j.customer.phone ?? ""),
-          address: f.address || (j.customer.address ?? ""),
           email: f.email || j.customer.email,
         }));
+        const saved = parseAddress(j.customer.address);
+        if (saved) setParts((p) => (addressBlank(p) ? saved : p));
+        else if (j.customer.address) setOldText((t) => t || j.customer.address!);
       })
       .catch(() => null)
       .finally(() => setMeChecked(true));
@@ -91,19 +103,30 @@ export default function Checkout() {
       const next = { ...f, [k]: e.target.value };
       // Kept on this device only. The honeypot is never saved.
       const { website: _drop, ...keep } = next;
-      writeDraft(keep);
+      writeDraft({ ...keep, parts });
       return next;
     });
+  const changeAddress = (next: AddressParts): void => {
+    setParts(next);
+    /* An error goes away as it is fixed; a new one waits for the button. */
+    if (Object.keys(addrErrors).length) setAddrErrors(checkAddress(next));
+    const { website: _drop, ...keep } = form;
+    writeDraft({ ...keep, parts: next });
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.phone.trim() || !form.address.trim()) return;
+    if (!form.name.trim() || !form.phone.trim()) return;
+    const bad = checkAddress(parts);
+    const badPhone = phoneLooksRight(form.phone) ? "" : "Please check this number. It looks too short or too long.";
+    setAddrErrors(bad); setPhoneError(badPhone);
+    if (badPhone || Object.keys(bad).length) { focusFirstError(e.currentTarget as HTMLElement); return; }
     setState("sending"); setError(""); setOpenOrders(false);
     try {
       const r = await fetch("/api/v1/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customer: { ...form, marketing }, items: readCart() }),
+        body: JSON.stringify({ customer: { ...form, address: formatAddress(parts), address_parts: parts, marketing }, items: readCart() }),
       });
       const j = (await r.json()) as { token?: string; order_number?: string; error?: { code?: string; message?: string } };
       if (!r.ok || !j.token) {
@@ -173,12 +196,11 @@ export default function Checkout() {
             </label>
             <label className="block">
               <span className={labelClass}>Phone / WhatsApp * (we confirm your order here)</span>
-              <input className={inputClass} value={form.phone} onChange={set("phone")} required maxLength={40} inputMode="tel" autoComplete="tel" />
+              <input className={`${inputClass} ${phoneError ? "border-red-700" : ""}`} value={form.phone} aria-invalid={Boolean(phoneError)}
+                onChange={(e) => { setPhoneError(""); set("phone")(e); }} required maxLength={40} inputMode="tel" autoComplete="tel" />
+              {phoneError && <span className="mt-1 block text-xs font-medium text-red-700">{phoneError}</span>}
             </label>
-            <label className="block">
-              <span className={labelClass}>Delivery address *</span>
-              <textarea className={`${inputClass} h-24 py-2.5`} value={form.address} onChange={set("address")} required maxLength={500} autoComplete="street-address" />
-            </label>
+            <AddressFields value={parts} onChange={changeAddress} errors={addrErrors} oldText={addressBlank(parts) ? oldText : null} />
             <label className="block">
               <span className={labelClass}>Email (optional)</span>
               <input className={inputClass} value={form.email} onChange={set("email")} type="email" maxLength={200} autoComplete="email" />

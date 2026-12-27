@@ -25,6 +25,7 @@
  * replaced Billplz at the CEO's decision; the routes kept their reasoning.
  */
 import pkg from "../../package.json";
+import { checkAddress, formatAddress, phoneLooksRight, tidyAddress } from "../../lib/address";
 import {
   bayarcashCallbackOk, bayarcashCheck, bayarcashConfigured, bayarcashCreateIntent,
   bayarcashFailureHint, bayarcashPaidFor, bayarcashReady,
@@ -134,6 +135,16 @@ const str = (v: unknown, max: number): string | null => {
   const t = v.trim();
   return t.length > 0 && t.length <= max ? t : null;
 };
+
+/** v1.56.0 — the address as the page's separate fields, checked by the same
+    rules the page uses. A page opened before this release still sends one text,
+    which is taken as before. `null` = none given. */
+function readAddress(from: Record<string, unknown> | null | undefined): { address: string | null } | { bad: string } {
+  if (from?.address_parts === undefined) return { address: str(from?.address, 500) };
+  const parts = tidyAddress(from.address_parts);
+  const bad = Object.values(checkAddress(parts))[0];
+  return bad ? { bad } : { address: formatAddress(parts) };
+}
 
 const intVar = (v: string | undefined, fallback: number): number => {
   const n = Number(v);
@@ -475,7 +486,83 @@ const ORDER_MOVES: Record<string, { from: Status[]; to: Status }> = {
    else's parcel, or nothing at all, with no way for anyone to correct it.
    Both callers gate on this set rather than on ORDER_MOVES, so neither can
    quietly forget the new action. */
-const ORDER_ACTIONS = new Set([...Object.keys(ORDER_MOVES), "update_tracking"]);
+const ORDER_ACTIONS = new Set([...Object.keys(ORDER_MOVES), "update_tracking", "edit"]);
+
+/** v1.55.0 — the most a parcel may be charged for, in sen. The same typo
+    catcher the portal's delivery setting uses. */
+const MAX_SHIPPING_CENTS = 100_000;
+
+/**
+ * v1.55.0 — correct an UNPAID order: its postage, and who it goes to.
+ *
+ * The owner, 27-12-2026: see the website orders in the portal, then adjust
+ * the postage price together with the edit. The items are never touched here
+ * (they hold stock on both sides) — that is a cancel and a new order.
+ *
+ * Money rules:
+ *  - the total is always worked out here, subtotal + postage, never sent in;
+ *  - postage moves only while nothing has been paid or claimed: no receipt,
+ *    and no online payment page opened. A page already open keeps charging
+ *    the old total, and a payment that does not match is never credited;
+ *  - `was` is what the person had on screen. If the order moved since, the
+ *    write matches no row and nothing changes.
+ */
+async function editOrder(env: Env, o: OrderRow, body: Record<string, unknown> | null, by: "shop" | "customer" = "shop"): Promise<Response> {
+  if (o.status !== "pending_payment" && o.status !== "payment_review") {
+    return err("invalid_input", `Only an unpaid order can be edited. This one is ${o.status}.`, 409);
+  }
+  const given = (k: string): boolean => body?.[k] !== undefined;
+  const name = given("customer_name") ? str(body!.customer_name, 120) : o.customer_name;
+  const phone = given("phone") ? str(body!.phone, 40) : o.phone;
+  const address = given("address") ? str(body!.address, 500) : o.address;
+  if (!name || !phone || !address) return err("invalid_input", "Name, phone and address are required", 400);
+  if (phone !== o.phone && phone.replace(/\D/g, "").length < 9) return err("invalid_input", "That phone number looks incomplete", 400);
+  const shipping = given("shipping_cents") ? body!.shipping_cents : o.shipping_cents;
+  if (typeof shipping !== "number" || !Number.isInteger(shipping) || shipping < 0 || shipping > MAX_SHIPPING_CENTS) {
+    return err("invalid_input", "Postage must be between RM 0.00 and RM 1,000.00", 400);
+  }
+
+  const changed = (): Response => err("conflict", "This order changed a moment ago. Refresh and look again.", 409);
+  const was = (body?.was ?? {}) as Record<string, unknown>;
+  for (const k of ["customer_name", "phone", "address", "shipping_cents"] as const) {
+    if (was[k] !== undefined && was[k] !== o[k]) return changed();
+  }
+
+  const moved = shipping !== o.shipping_cents;
+  if (!moved && name === o.customer_name && phone === o.phone && address === o.address) {
+    return err("invalid_input", "Nothing was changed", 400);
+  }
+  if (moved && o.status === "payment_review") {
+    return err("receipt_sent", "The customer has already sent a receipt for this total, so its postage cannot change.", 409);
+  }
+  if (moved && (await intentsOf(env, o)).length > 0) {
+    return err("payment_open", "The customer has already opened an online payment page for this total, so its postage cannot change. Cancel the order and ask them to order again.", 409);
+  }
+
+  const total = o.subtotal_cents + shipping;
+  /* Everything read above is asked again in the write. */
+  const free = moved
+    ? `AND status = 'pending_payment' AND bill_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM payment_intents WHERE order_id = orders.id)`
+    : `AND status IN ('pending_payment', 'payment_review')`;
+  const upd = await env.DB.prepare(
+    `UPDATE orders SET customer_name = ?1, phone = ?2, phone_digits = ?3, address = ?4,
+            shipping_cents = ?5, total_cents = ?6, updated_at = datetime('now')
+     WHERE id = ?7 AND customer_name = ?8 AND phone = ?9 AND address = ?10 AND shipping_cents = ?11 ${free}`,
+  ).bind(name, phone, normalisePhone(phone), address, shipping, total,
+    o.id, o.customer_name, o.phone, o.address, o.shipping_cents).run();
+  if (upd.meta.changes === 0) return changed();
+
+  const rm = (c: number): string => `RM ${(c / 100).toFixed(2)}`;
+  await recordOrderEvent(env, o.id, o.status, [
+    moved ? `Postage changed from ${rm(o.shipping_cents)} to ${rm(shipping)} — new total ${rm(total)}` : null,
+    name !== o.customer_name || phone !== o.phone || address !== o.address ? by === "customer" ? "Delivery address changed by the customer" : "Delivery details updated by the shop" : null,
+  ].filter(Boolean).join(". "));
+  return json({
+    ok: true, status: o.status, customer_name: name, phone, address,
+    subtotal_cents: o.subtotal_cents, shipping_cents: shipping, total_cents: total,
+  });
+}
 
 /** The customer-facing tracking link, or null when we have no builder for
     that courier. ONE definition — the order page, the action response and
@@ -491,6 +578,8 @@ async function applyOrderAction(
   /* v1.54.0 — the customer's own cancel is narrower than the shop's. */
   only?: { from: Status[]; note: string },
 ): Promise<Response> {
+  if (action === "edit") return editOrder(env, o, body);
+
   /* Correcting the number on a parcel already handed over. Deliberately
      limited to `shipped`: before that there is nothing to correct, and
      after delivery the number is history — editing it would rewrite what
@@ -1062,8 +1151,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (str(body.customer?.website, 500)) return json({ ok: true }); // honeypot
       const name = str(body.customer?.name, 120);
       const phone = str(body.customer?.phone, 40);
-      const address = str(body.customer?.address, 500);
+      const given = readAddress(body.customer);
+      if ("bad" in given) return err("invalid_input", given.bad, 400);
+      const address = given.address;
       if (!name || !phone || !address) return err("invalid_input", "Name, phone and address are required", 400);
+      if (!phoneLooksRight(phone)) return err("invalid_input", "That phone number looks incomplete", 400);
 
       /* v1.0.0 — the two rules that stop an order costing the shop nothing to
          place. Neither can touch a customer who is actually buying. */
@@ -1333,6 +1425,13 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         .bind(decodeURIComponent(bridgeOrder[1]!)).first<OrderRow>();
       if (!o) return err("not_found", "No order with that number", 404);
       if (!ORDER_ACTIONS.has(action)) return err("invalid_input", "Unknown action", 400);
+      /* v1.55.0 — ask the bank before the portal cancels, as the customer's
+         own cancel does: money that has just landed settles the order. */
+      if (action === "cancel" && ORDER_MOVES.cancel!.from.includes(o.status) && bayarcashConfigured(env)) {
+        const s = await settlePayment(env, o);
+        if (s.paid) return err("already_paid", "This order has just been paid online, so it is not cancelled. A paid order is refunded by hand.", 409);
+        if (s.unsure) return err("payment_unsure", "The shop could not check with the bank whether this order was paid, so it is not cancelled. Try again in a minute.", 503);
+      }
       return applyOrderAction(env, ctx, o, action, body);
     }
 
@@ -1478,13 +1577,15 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (password.length > 200) return err("invalid_input", "That password is too long.", 400);
 
       const phone = str(body?.phone, 40);
+      const given = readAddress(body);
+      if ("bad" in given) return err("invalid_input", given.bad, 400);
       const { hash, salt, iter } = await hashPassword(password);
       let created: { id: number } | null = null;
       try {
         created = await env.DB.prepare(
           `INSERT INTO customers (email, name, phone, phone_digits, address, pw_hash, pw_salt, pw_iter)
            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id`,
-        ).bind(email, name, phone, normalisePhone(phone), str(body?.address, 500), hash, salt, iter)
+        ).bind(email, name, phone, normalisePhone(phone), given.address, hash, salt, iter)
          .first<{ id: number }>();
       } catch (e) {
         /* Two very different failures land here and must not share a message:
@@ -1511,7 +1612,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       }
 
       const token = await createSession(env, created.id, request.headers.get("User-Agent"));
-      return new Response(JSON.stringify({ customer: { id: created.id, email, name, phone, address: str(body?.address, 500) } }), {
+      return new Response(JSON.stringify({ customer: { id: created.id, email, name, phone, address: given.address } }), {
         status: 201,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Set-Cookie": sessionCookie(token, url) },
       });
@@ -1576,7 +1677,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const name = str(body?.name, 120) ?? me.name;
       const phone = body?.phone === undefined ? me.phone : str(body.phone, 40);
-      const address = body?.address === undefined ? me.address : str(body.address, 500);
+      const given = body?.address === undefined && body?.address_parts === undefined ? { address: me.address } : readAddress(body);
+      if ("bad" in given) return err("invalid_input", given.bad, 400);
+      const address = given.address;
       await env.DB.prepare(
         `UPDATE customers SET name = ?1, phone = ?2, phone_digits = ?3, address = ?4 WHERE id = ?5`,
       ).bind(name, phone, normalisePhone(phone), address, me.id).run();
@@ -1755,6 +1858,31 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       return applyOrderAction(env, ctx, o, "cancel", null, { from: ["pending_payment"], note: "Cancelled by the customer" });
     }
 
+    /* ---- the customer corrects the address (v1.56.0) ----
+       Until payment is confirmed. After that the page says "We are packing
+       your order", and a label may already carry the old address, so a change
+       goes to a person on WhatsApp. editOrder holds the rule and checks the
+       status again in its write; updated_at takes the change to the portal. */
+    const addrMatch = path.match(/^\/orders\/([a-f0-9]{32})\/address$/);
+    if (addrMatch && method === "PUT") {
+      if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const o = await env.DB.prepare(`SELECT * FROM orders WHERE token = ?1`)
+        .bind(addrMatch[1]).first<OrderRow>();
+      if (!o) return err("not_found", "Order not found", 404);
+      if (o.status === "cancelled") return err("cancelled", "This order was cancelled, so its address cannot change.", 409);
+      if (o.status !== "pending_payment" && o.status !== "payment_review") {
+        return err("preparing", "We are already preparing this order, so its address cannot be changed here. Please WhatsApp us straight away.", 409);
+      }
+      const given = readAddress({ address_parts: body?.address_parts ?? null });
+      if ("bad" in given) return err("invalid_input", given.bad, 400);
+      if (given.address === o.address) return json({ ok: true, address: o.address });
+      const burst = await hitLimit(env, `address:${o.id}`, 10, 60);
+      if (!burst.allowed) return err("too_many", "This address was changed many times in the last hour. Please WhatsApp us instead.", 429);
+      const done = await editOrder(env, o, { address: given.address, was: { address: body?.was } }, "customer");
+      return done.ok ? json({ ok: true, address: given.address }) : done;
+    }
+
     const rcptMatch = path.match(/^\/orders\/([a-f0-9]{32})\/receipt$/);
     if (rcptMatch && method === "POST") {
       const o = await env.DB.prepare(`SELECT id, status FROM orders WHERE token = ?1`)
@@ -1876,6 +2004,14 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (!kept.includes(true)) {
         await logPaymentRefusal(env, `order ${o.order_number}`, `could not save payment intent ${bill.id}; customer not sent to pay`);
         return err("gateway_error", "Online banking isn't going through at the moment — please pay by bank transfer below.", 502);
+      }
+      /* v1.55.0 — the shop may have changed the postage while the bank page
+         was being made. The page is on record above, so no later change can
+         slip in; a change that landed before it must not be paid. */
+      const nowDue = await env.DB.prepare(`SELECT total_cents FROM orders WHERE id = ?1`)
+        .bind(o.id).first<{ total_cents: number }>();
+      if (nowDue && nowDue.total_cents !== o.total_cents) {
+        return err("total_changed", "The shop has just updated this order. Refresh the page to see the new total, then pay.", 409);
       }
       return json({ url: bill.url });
     }

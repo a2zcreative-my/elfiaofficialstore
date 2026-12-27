@@ -1,3 +1,39 @@
+## v1.56.0 (27-12-2026) — an address that can be delivered to
+
+The owner: each line must be filled in correctly so a parcel is not sent to the
+wrong place, and customers can edit the address until the order is prepared.
+
+- **Line by line.** Checkout and the account page ask for the unit, street,
+  area, postcode, city and state separately. The page and the server check them
+  with the same rules (`lib/address.ts`), and the page shows the finished label.
+- **Postcode and state.** The postcode fills in the state. If they disagree the
+  customer must fix one or tick to confirm, as some border towns do differ.
+- **Change address** on the order page until payment is confirmed. After that
+  the shop is packing, and the page points to WhatsApp.
+- A phone number needs 9 to 15 digits.
+- An address from the old single box is shown to copy from, never split by
+  guesswork.
+
+The order still stores one text, so the portal needs no change; an edit reaches
+it with the next read. No database change.
+
+## v1.55.0 (27-12-2026) — an unpaid order can be corrected from the portal
+
+The owner wants to see the website orders in the portal, adjust the postage
+together with an edit, and cancel a dummy order.
+
+- **Edit.** The portal can change the postage, name, phone and address of an
+  unpaid order. The shop works out the new total, and the customer's order page
+  shows it. Items stay as they are: cancel and order again.
+- **Postage is locked** once a receipt is sent or an online payment page has
+  been opened, since that page still charges the old total. Pay checks the
+  total again, so nobody is sent to pay an old one.
+- **Cancel from the portal** asks the bank first, as the customer's own cancel
+  does. A paid order is still never cancelled; the owner chose to keep that.
+
+No database change. Publish the shop before the portal.
+`worker/src/index.ts`, `PORTAL-BRIDGE-SPEC.md`.
+
 ## v1.54.2 (27-12-2026) — a new flash sale tag
 
 The owner found the red "FLASH" pill unattractive and picked a two-part tag

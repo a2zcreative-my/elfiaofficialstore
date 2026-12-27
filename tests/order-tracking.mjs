@@ -67,8 +67,8 @@ ok("there is a single trackingUrl() builder",
 
 /* ---- 3. update_tracking ---- */
 {
-  ok("update_tracking is in the action set",
-     /const ORDER_ACTIONS = new Set\(\[\.\.\.Object\.keys\(ORDER_MOVES\), "update_tracking"\]\)/.test(src));
+  ok("update_tracking and edit are the only actions that are not moves",
+     /const ORDER_ACTIONS = new Set\(\[\.\.\.Object\.keys\(ORDER_MOVES\), "update_tracking", "edit"\]\)/.test(src));
   const gates = (src.match(/ORDER_ACTIONS\.has\(action\)/g) ?? []).length;
   ok("both callers gate on the action set, not on ORDER_MOVES", gates === 2,
      `${gates} gate(s) found — the bridge and /admin must both admit it, or the portal button 400s`);
@@ -97,6 +97,7 @@ ok("there is a single trackingUrl() builder",
 /* ---- 4. the contract is written down ---- */
 ok("the bridge spec documents tracking_url", /tracking_url/.test(spec));
 ok("the bridge spec documents update_tracking", /update_tracking/.test(spec));
+ok("the bridge spec documents edit", /`edit` \(v1\.55\.0\)/.test(spec));
 ok("the spec tells the portal not to build the URL itself",
    /must not assemble this\s*\n?\s*URL itself|must not assemble this URL itself/.test(spec));
 
