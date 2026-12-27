@@ -251,7 +251,7 @@ async function flagPayment(env: Env, o: PayableOrder, marker: string, detail: st
  * Money that cannot move it — the order was cancelled, or was already paid —
  * is flagged for a refund decision instead of being dropped.
  */
-async function settlePayment(env: Env, o: PayableOrder): Promise<{ status: string; paid: boolean; bill: boolean }> {
+async function settlePayment(env: Env, o: PayableOrder): Promise<{ status: string; paid: boolean; bill: boolean; unsure: boolean }> {
   const intents = await intentsOf(env, o);
   const checks = await Promise.all(intents.map(async (id) =>
     ({ id, r: await bayarcashPaidFor(env, id, o.total_cents, o.order_number) })));
@@ -288,6 +288,8 @@ async function settlePayment(env: Env, o: PayableOrder): Promise<{ status: strin
     status,
     paid: settled || ["paid", "shipped", "completed"].includes(status),
     bill: intents.length > 0,
+    /* v1.54.0 — Bayarcash gave no answer, or has money we could not match. */
+    unsure: checks.some(({ r }) => !r.ok && r.why !== "not paid"),
   };
 }
 
@@ -486,6 +488,8 @@ function trackingUrl(courierKey: string | null | undefined, no: string | null | 
 async function applyOrderAction(
   env: Env, ctx: ExecutionContext, o: OrderRow, action: string,
   body: Record<string, unknown> | null,
+  /* v1.54.0 — the customer's own cancel is narrower than the shop's. */
+  only?: { from: Status[]; note: string },
 ): Promise<Response> {
   /* Correcting the number on a parcel already handed over. Deliberately
      limited to `shipped`: before that there is nothing to correct, and
@@ -516,8 +520,9 @@ async function applyOrderAction(
     });
   }
 
-  const mv = ORDER_MOVES[action];
-  if (!mv) return err("invalid_input", "Unknown action", 400);
+  const move = ORDER_MOVES[action];
+  if (!move) return err("invalid_input", "Unknown action", 400);
+  const mv = only ? { ...move, from: only.from } : move;
   if (!mv.from.includes(o.status)) {
     return err("invalid_input", `Cannot ${action} an order that is ${o.status}. Paid orders are refunded manually (WhatsApp), never silently cancelled.`, 409);
   }
@@ -571,7 +576,7 @@ async function applyOrderAction(
     complete: "Delivered",
     cancel: "Order cancelled",
   };
-  await recordOrderEvent(env, o.id, mv.to, NOTES[action] ?? null);
+  await recordOrderEvent(env, o.id, mv.to, only?.note ?? NOTES[action] ?? null);
   /* The link comes back with the action, not only on the next feed poll:
      the portal offers to WhatsApp it to the customer the moment the parcel
      is marked shipped, and five minutes of "no link yet" is exactly when
@@ -582,6 +587,12 @@ async function applyOrderAction(
     tracking_url: trackingUrl(courier ?? o.tracking_courier, finalNo),
   });
 }
+
+/** v1.54.0 — five tries a day at any ONE phone number's orders, whatever
+    address they come from. Order numbers run in sequence, and a found order
+    shows a home address and can be cancelled. Cleared by a correct answer. */
+const phoneGuessBucket = (digits: string): string => `lookupphone:${digits.slice(-9)}`;
+const PHONE_GUESSES = 5;
 
 export default {
   /* v0.8.0 — the inventory sync runs on a schedule (see [triggers] in
@@ -1070,7 +1081,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if ((open?.n ?? 0) >= maxOpen) {
         return err(
           "open_orders",
-          `You already have ${open!.n} unpaid order${open!.n === 1 ? "" : "s"} waiting. Pay for ${open!.n === 1 ? "it" : "them"} first — find ${open!.n === 1 ? "it" : "them"} under Track order — and this one will go through.`,
+          `You already have ${open!.n} unpaid order${open!.n === 1 ? "" : "s"} waiting. Pay for or cancel ${open!.n === 1 ? "it" : "one"} first — find ${open!.n === 1 ? "it" : "them"} under Track order — and this one will go through.`,
           409,
         );
       }
@@ -1633,6 +1644,8 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const phone = normalisePhone(str(body?.phone, 40) ?? "");
       const nope = err("not_found", "We could not find that order. Check the order number and the phone number used at checkout.", 404);
       if (!number || phone.length < 9) return nope;
+      const guesses = await hitLimit(env, phoneGuessBucket(phone), PHONE_GUESSES, 24 * 60);
+      if (!guesses.allowed) return err("too_many", "Too many attempts for this phone number today. WhatsApp us and we will help.", 429);
       const o = await env.DB.prepare(`SELECT id, phone, customer_id FROM orders WHERE order_number = ?1`)
         .bind(number).first<{ id: number; phone: string; customer_id: number | null }>();
       if (!o) return nope;
@@ -1640,6 +1653,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (o.customer_id && o.customer_id !== me.id) return err("already_claimed", "That order already belongs to another account.", 409);
       await env.DB.prepare(`UPDATE orders SET customer_id = ?1 WHERE id = ?2`).bind(me.id, o.id).run();
       await clearLimit(env, `claim:${ip}`);
+      await clearLimit(env, phoneGuessBucket(phone));
       return json({ ok: true, order_number: number });
     }
 
@@ -1669,6 +1683,10 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const miss = (): Response =>
         err("not_found", "We could not find that order. Check the order number and the phone number you used at checkout.", 404);
       if (!number || phone.length < 9) return miss();
+      const guesses = await hitLimit(env, phoneGuessBucket(phone), PHONE_GUESSES, 24 * 60);
+      if (!guesses.allowed) {
+        return err("too_many", "Too many attempts for this phone number today. WhatsApp us and we will find your order.", 429);
+      }
 
       const o = await env.DB.prepare(`SELECT token, phone FROM orders WHERE order_number = ?1`)
         .bind(number).first<{ token: string; phone: string }>();
@@ -1680,7 +1698,61 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (!same) return miss();
 
       await clearLimit(env, `lookup:${ip}`);   // a customer who found their own order is not a guesser
+      await clearLimit(env, phoneGuessBucket(phone));
       return json({ token: o.token });
+    }
+
+    /* ---- phone number alone (v1.54.0) ----
+       The owner chose "status only". A phone number is not a secret, so this
+       answers "how is my order doing?" and nothing that identifies the order
+       or the person: no order number, token, name, address or tracking
+       number, and the month rather than the day, because the day is most of
+       an order number. Never cleared on success: every answer is a disclosure. */
+    if (path === "/orders/by-phone" && method === "POST") {
+      if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
+      const gate = await hitLimit(env, `byphone:${callerIp(request)}`, 8, 15);
+      if (!gate.allowed) {
+        return err("too_many", "Too many attempts — wait fifteen minutes, or WhatsApp us and we will find your order.", 429);
+      }
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      /* 012…, 6012… and +60 12… are one number, stored as it was typed. */
+      const national = normalisePhone(str(body?.phone, 40)).replace(/^(60)?0?/, "");
+      if (national.length < 8) return err("invalid_input", "That phone number looks incomplete", 400);
+      const { results } = await env.DB.prepare(
+        `SELECT status, total_cents, strftime('%Y-%m', created_at, '+8 hours') AS month
+         FROM orders
+         WHERE phone_digits IN (?1, '0' || ?1, '60' || ?1, '600' || ?1)
+           AND created_at >= datetime('now', '-90 days')
+         ORDER BY created_at DESC, id DESC LIMIT 10`,
+      ).bind(national).all<{ status: string; total_cents: number; month: string }>();
+      return json({ orders: results });
+    }
+
+    /* ---- the customer changes their mind (v1.54.0) ----
+       Only before any money is claimed. With a receipt uploaded the customer
+       says they HAVE paid, and a paid order is a refund: both are for a
+       person to settle on WhatsApp. An online payment is asked about first,
+       so one that has just landed settles the order instead. */
+    const cancelMatch = path.match(/^\/orders\/([a-f0-9]{32})\/cancel$/);
+    if (cancelMatch && method === "POST") {
+      if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
+      const o = await env.DB.prepare(`SELECT * FROM orders WHERE token = ?1`)
+        .bind(cancelMatch[1]).first<OrderRow & { bill_id?: string | null }>();
+      if (!o) return err("not_found", "Order not found", 404);
+      if (o.status === "cancelled") return json({ ok: true, status: "cancelled" });
+      if (o.status === "payment_review") {
+        return err("receipt_sent", "You have sent us a receipt for this order, so please WhatsApp us to cancel it.", 409);
+      }
+      const paidAlready = "This order is already paid. WhatsApp us and we will help you cancel or change it.";
+      if (o.status !== "pending_payment") return err("already_paid", paidAlready, 409);
+      if (bayarcashConfigured(env)) {
+        const s = await settlePayment(env, o);
+        if (s.paid) return err("already_paid", paidAlready, 409);
+        if (s.unsure) {
+          return err("payment_unsure", "We could not check with the bank whether this order was paid, so it is not cancelled. Try again in a minute, or WhatsApp us.", 503);
+        }
+      }
+      return applyOrderAction(env, ctx, o, "cancel", null, { from: ["pending_payment"], note: "Cancelled by the customer" });
     }
 
     const rcptMatch = path.match(/^\/orders\/([a-f0-9]{32})\/receipt$/);

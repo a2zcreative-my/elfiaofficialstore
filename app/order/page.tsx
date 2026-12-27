@@ -18,11 +18,11 @@
     e-wallet is a promise the shop would have to break. */
 import { currentBrowser, escapeHatch, type InAppBrowser } from "@/lib/in-app-browser";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import Link from "next/link";
 
-import { accountDigits, btnClass, fmtRM, fmtWhen, rememberOrder, type OrderEvent, type OrderView } from "@/lib/config";
+import { accountDigits, btnClass, btnGhost, fmtRM, fmtWhen, refillCart, rememberOrder, type OrderEvent, type OrderView } from "@/lib/config";
 
 import { Icon, Skel, SkelText, StatusPill } from "./../ui";
 
@@ -237,6 +237,7 @@ function OrderSkeleton() {
 
 function OrderInner() {
   const params = useSearchParams();
+  const router = useRouter();
   const token = params.get("t") ?? "";
   const [order, setOrder] = useState<OrderView | null | "missing">(null);
   const [uploading, setUploading] = useState(false);
@@ -446,6 +447,33 @@ function OrderInner() {
     setUploading(false);
     if (r.ok) { setUploadMsg("Receipt received — we will confirm shortly."); void load(); }
     else setUploadMsg("Upload failed — please try again or WhatsApp us the receipt.");
+  };
+
+  /* v1.54.0 — a change of mind. Cancelling frees the pieces at once, so an
+     order that is being CHANGED goes back into the cart in the same press. */
+  const [askCancel, setAskCancel] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [changeMsg, setChangeMsg] = useState("");
+  const orderAgain = async (items: OrderView["items"]) => {
+    const missing = await refillCart(items);
+    if (missing === null) setChangeMsg("We couldn't fill your cart just now. Please press Order again.");
+    else if (missing.length === items.length) setChangeMsg("Sorry, none of these items are available right now.");
+    else if (missing.length > 0) setChangeMsg(`No longer available: ${missing.join(", ")}. The rest is in your cart.`);
+    else router.push("/cart");
+  };
+  const cancelOrder = async (items: OrderView["items"] | null) => {
+    setBusy(true); setChangeMsg("");
+    try {
+      const r = await fetch(`/api/v1/orders/${encodeURIComponent(token)}/cancel`, { method: "POST" });
+      const j = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+      if (!r.ok) setChangeMsg(j?.error?.message ?? "We couldn't cancel the order. Please try again.");
+      else if (items) await orderAgain(items);
+      setAskCancel(false);
+      await load();   // also after a refusal: it may just have been paid
+    } catch {
+      setChangeMsg("Network problem. Please check your connection and try again.");
+    }
+    setBusy(false);
   };
 
   /* v1.44.0 — skeleton until the first fetch lands. */
@@ -718,10 +746,20 @@ function OrderInner() {
           {cancelled ? (
             <div className="rounded-2xl border border-red-200 bg-red-50 p-5">
               <p className="text-sm font-semibold text-red-800">This order was cancelled.</p>
-              <p className="mt-1 text-xs text-red-700">WhatsApp us if that is unexpected — we can place it again.</p>
+              <p className="mt-1 text-xs text-red-700">You can order the same items again, or WhatsApp us if you did not expect this.</p>
+              <button type="button" className={`${btnClass} mt-4 w-full`} disabled={busy}
+                onClick={() => { setBusy(true); setChangeMsg(""); void orderAgain(order.items).finally(() => setBusy(false)); }}>
+                {busy ? "Filling your cart…" : "Order again"}
+              </button>
             </div>
           ) : (
             <Progress order={order} />
+          )}
+          {changeMsg && (
+            <p role="status" className="mt-3 rounded-xl bg-elfia-veil px-3 py-2.5 text-xs leading-relaxed font-medium text-elfia-deep">
+              {changeMsg}{" "}
+              {cancelled && <Link href="/cart" className="underline underline-offset-2">Go to cart</Link>}
+            </p>
           )}
         </div>
 
@@ -751,6 +789,52 @@ function OrderInner() {
             {order.customer_name} · {order.phone}<br />{order.address}
           </p>
         </div>
+
+        {/* ---- changed your mind? (v1.54.0) ----
+            Hidden while a payment may be on its way: cancelling then would
+            leave the customer waiting for a refund. */}
+        {order.status === "pending_payment" && outcome !== "slow" && !checking && (
+          <div className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
+            <p className="text-sm font-semibold text-elfia-ink">Changed your mind?</p>
+            {!askCancel ? (
+              <>
+                <p className="mt-1.5 text-xs leading-relaxed text-elfia-muted">
+                  You can cancel this order or change what is in it until you pay.
+                </p>
+                <button type="button" className={`${btnGhost} mt-3 w-full`} onClick={() => { setChangeMsg(""); setAskCancel(true); }}>
+                  Cancel or change order
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="mt-1.5 text-xs leading-relaxed text-elfia-body">
+                  Both choices cancel {order.order_number}. If you have already sent a bank transfer, keep the order and upload your receipt instead.
+                </p>
+                <div className="mt-3 space-y-2">
+                  <button type="button" className={`${btnClass} w-full`} disabled={busy} onClick={() => void cancelOrder(order.items)}>
+                    {busy ? "Please wait…" : "Cancel and edit in cart"}
+                  </button>
+                  <button type="button" className={`${btnGhost} w-full`} disabled={busy} onClick={() => void cancelOrder(null)}>
+                    Cancel order
+                  </button>
+                  <button type="button" className="h-11 w-full text-sm font-semibold text-elfia-deep underline underline-offset-2"
+                    disabled={busy} onClick={() => setAskCancel(false)}>
+                    Keep order
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {(order.status === "payment_review" || order.status === "paid") && (
+          <p className="mt-4 text-center text-xs text-elfia-muted">
+            Need to cancel or change this order?{" "}
+            <a className="font-semibold text-elfia-deep underline" rel="noopener noreferrer" target="_blank"
+              href={`https://wa.me/${order.config.whatsapp_digits}?text=${encodeURIComponent(`Hi ELFIA! I would like to cancel or change my order ${order.order_number}.`)}`}>
+              WhatsApp us
+            </a>
+          </p>
+        )}
 
         <p className="mt-4 text-center text-[11px] text-elfia-muted">
           Bookmark this page — it always shows your latest order status.

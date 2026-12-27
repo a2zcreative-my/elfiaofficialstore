@@ -1,3 +1,20 @@
+## v1.54.0 (27-12-2026) — customers can cancel, change and find an order
+
+The owner: a customer who changes their mind could not get back to the order,
+cancel it and place a new one.
+
+- **Cancel or change.** Until the order is paid, its page offers "Cancel order"
+  and "Cancel and edit in cart". The pieces go back on the shelf and the portal
+  is told, as with a cancel from the shop. An online payment is checked with
+  the bank first. Once a receipt is sent or the order is paid, the page points
+  to WhatsApp instead.
+- **Order again** on any cancelled order, for what is still in stock.
+- **Phone number alone** on /track shows status, total and month for the last
+  90 days. The owner chose this over opening the order, which shows a home
+  address. Opening one still needs the order number.
+- Five wrong order numbers a day for one phone number, then no more.
+- Checkout's "you already have unpaid orders" message links to /track.
+
 ## v1.53.2 (26-12-2026) — the front photo is there at once
 
 The owner saw the photo at the top of the home page load late on every
