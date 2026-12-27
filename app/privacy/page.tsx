@@ -65,7 +65,8 @@ export default function Page() {
         </p>
         <p className="mt-2">
           <strong>Tujuan.</strong> Untuk menghantar pesanan anda, mengesahkan
-          pembayaran, menjawab mesej anda, dan menyimpan rekod perniagaan
+          pembayaran, menghantar emel tentang pesanan itu jika anda memberikan
+          emel, menjawab mesej anda, dan menyimpan rekod perniagaan
           yang dikehendaki undang-undang. Promosi dihantar <em>hanya</em>{" "}
           jika anda menanda kotak persetujuan — ia pilihan, tidak pernah
           ditanda awal, dan boleh ditarik balik bila-bila masa melalui
@@ -80,7 +81,8 @@ export default function Page() {
         </p>
         <p className="mt-2">
           <strong>Siapa yang melihatnya.</strong> Kurier (untuk penghantaran),
-          penyedia pembayaran kami (untuk pembayaran dalam talian), dan
+          penyedia pembayaran kami (untuk pembayaran dalam talian),
+          perkhidmatan emel kami (untuk menghantar kemas kini pesanan), dan
           sistem pengurusan pesanan yang kami gunakan untuk mengendalikan
           kedai. Data anda tidak pernah dijual dan tidak digunakan oleh
           pihak lain untuk pemasaran mereka sendiri.
