@@ -13,19 +13,31 @@
     ever offers what the shop can actually take:
       · FPX online banking — appears when the Worker reports gateway:true,
         i.e. the Bayarcash secrets are set. One tap creates the payment.
-      · DuitNow QR — the same, when it also reports gateway_qr (v1.50.0).
+      · DuitNow QR and Boost PayFlex — the same, each when the Worker lists
+        it in gateway_methods (v1.57.0).
       · Bank transfer + receipt — always.
     Nothing else is drawn. An e-wallet logo on a page that cannot take an
     e-wallet is a promise the shop would have to break. */
+import { AddressFields, focusFirstError } from "./../address-fields";
+import { EMPTY_ADDRESS, checkAddress, parseAddress, type AddressErrors, type AddressParts } from "@/lib/address";
 import { currentBrowser, escapeHatch, type InAppBrowser } from "@/lib/in-app-browser";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import Link from "next/link";
 
-import { accountDigits, btnClass, fmtRM, fmtWhen, rememberOrder, type OrderEvent, type OrderView } from "@/lib/config";
+import { accountDigits, btnClass, btnGhost, fmtRM, fmtWhen, refillCart, rememberOrder, type OrderEvent, type OrderView } from "@/lib/config";
 
 import { Icon, Skel, SkelText, StatusPill } from "./../ui";
+
+type OnlineMethod = "fpx" | "duitnow_qr" | "boost_payflex";
+/** The online ways beside FPX. The keys are the Worker's (CHANNELS in bayarcash.ts). */
+const MORE_METHODS: { id: OnlineMethod; title: string; badge: string; note: string }[] = [
+  { id: "duitnow_qr", title: "DuitNow QR", badge: "Instant",
+    note: "Scan with your banking app or e-wallet — secured by Bayarcash. On this phone? Save the QR image, then open it from the scanner in your app." },
+  { id: "boost_payflex", title: "Boost PayFlex", badge: "Pay later",
+    note: "Buy now, pay later with your Boost account — secured by Bayarcash. Boost decides whether you qualify, and its own terms apply." },
+];
 
 /** v1.4.0 (security audit C10) — a link is rendered only if it is really an
     https:// URL. The courier links are built server-side from a fixed map, so
@@ -143,7 +155,7 @@ function MethodRow({ id, checked, onSelect, title, note, badge, children }: {
     <div className={`rounded-2xl border transition-colors ${checked ? "border-elfia-rose bg-elfia-veil/50" : "border-elfia-line bg-white"}`}>
       <label className="flex cursor-pointer items-start gap-3 p-4">
         <input type="radio" name="pay-method" value={id} checked={checked} onChange={onSelect}
-          className="mt-0.5 h-4 w-4 shrink-0 accent-[#7a2648]" />
+          className="mt-0.5 h-4 w-4 shrink-0 accent-elfia-deep" />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-elfia-ink">{title}</span>
@@ -238,17 +250,16 @@ function OrderSkeleton() {
 
 function OrderInner() {
   const params = useSearchParams();
+  const router = useRouter();
   const token = params.get("t") ?? "";
   const [order, setOrder] = useState<OrderView | null | "missing">(null);
   const [uploading, setUploading] = useState(false);
   const [uploadMsg, setUploadMsg] = useState("");
   /* Kept apart from uploadMsg on purpose — see payOnline below. */
   const [payMsg, setPayMsg] = useState("");
-  const [method, setMethod] = useState<"fpx" | "duitnow_qr" | "transfer" | null>(null);
+  const [method, setMethod] = useState<OnlineMethod | "transfer" | null>(null);
   const [copied, setCopied] = useState(false);
 
-  /* A refusal belongs to the method it happened on. */
-  const choose = (m: "fpx" | "duitnow_qr" | "transfer") => { setMethod(m); setPayMsg(""); };
 
   const load = useCallback(async () => {
     if (!token) { setOrder("missing"); return; }
@@ -386,12 +397,35 @@ function OrderInner() {
      on Bayarcash's FPX page -> Bayarcash sends them back here and the
      verified callback flips the status to paid. */
   const [paying, setPaying] = useState(false);
+  /* v1.52.1 — the payment page we asked the browser to open. Leaving is not
+     guaranteed: an extension can stop it, the network can stall, and Back can
+     restore this page exactly as it was left, button greyed out. Each used to
+     end at "Opening secure payment…" for good. */
+  const [payUrl, setPayUrl] = useState<string | null>(null);
+  /* A refusal, and an opened payment page, belong to the method they came from. */
+  const choose = (m: OnlineMethod | "transfer") => { if (m !== method) { setMethod(m); setPayMsg(""); setPayUrl(null); } };
+  useEffect(() => {
+    if (!paying || !payUrl) return;
+    const t = setTimeout(() => setPaying(false), 6000);
+    return () => clearTimeout(t);
+  }, [paying, payUrl]);
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      setPaying(false);
+      /* They may have paid before pressing Back, so ask before they can again. */
+      void fetch(`/api/v1/orders/${encodeURIComponent(token)}/verify-payment`, { method: "POST" })
+        .then(() => load()).catch(() => null);
+    };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, [token, load]);
   /* v1.42.0 — read once, on the client only. Server rendering has no
      customer to warn, and `navigator` does not exist there. */
   const [browser, setBrowser] = useState<InAppBrowser>({ inApp: false, app: "", platform: "other" });
   useEffect(() => { setBrowser(currentBrowser()); }, []);
-  const payOnline = async (via: "fpx" | "duitnow_qr") => {
-    setPaying(true); setPayMsg("");
+  const payOnline = async (via: OnlineMethod) => {
+    setPaying(true); setPayMsg(""); setPayUrl(null);
     try {
       /* The shop tells the worker where the customer was standing. Not to
          change anything about the bill — to make the pattern countable, so
@@ -401,9 +435,11 @@ function OrderInner() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ method: via, ...(browser.inApp ? { in_app: browser.app } : {}) }),
+        signal: AbortSignal.timeout?.(20_000),
       });
       const j = (await r.json()) as { url?: string; error?: { message?: string } };
-      if (r.ok && j.url) { window.location.href = j.url; return; }
+      const url = r.ok ? httpsOnly(j.url) : null;
+      if (url) { setPayUrl(url); window.location.href = url; return; }
       /* v1.14.0 — its own message, shown inside the FPX row. This used to
          write into setUploadMsg, which renders at the BOTTOM of the bank
          transfer section: a customer who tapped Pay and got a gateway error
@@ -427,6 +463,57 @@ function OrderInner() {
     setUploading(false);
     if (r.ok) { setUploadMsg("Receipt received — we will confirm shortly."); void load(); }
     else setUploadMsg("Upload failed — please try again or WhatsApp us the receipt.");
+  };
+
+  /* v1.54.0 — a change of mind. Cancelling frees the pieces at once, so an
+     order that is being CHANGED goes back into the cart in the same press. */
+  const [askCancel, setAskCancel] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [changeMsg, setChangeMsg] = useState("");
+  /* v1.56.0 — the address, until payment is confirmed and packing starts. */
+  const [parts, setParts] = useState<AddressParts | null>(null);
+  const [addrErrors, setAddrErrors] = useState<AddressErrors>({});
+  const [addrMsg, setAddrMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const saveAddress = async (e: React.FormEvent<HTMLFormElement>, was: string) => {
+    e.preventDefault();
+    if (!parts) return;
+    const bad = checkAddress(parts);
+    setAddrErrors(bad); setAddrMsg(null);
+    if (Object.keys(bad).length) { focusFirstError(e.currentTarget); return; }
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/v1/orders/${encodeURIComponent(token)}/address`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address_parts: parts, was }),
+      });
+      const j = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+      if (r.ok) { setParts(null); setAddrMsg({ ok: true, text: "Address updated." }); }
+      else setAddrMsg({ ok: false, text: j?.error?.message ?? "We couldn't change the address. Please try again." });
+      await load();   // also after a refusal: it may just have been paid
+    } catch {
+      setAddrMsg({ ok: false, text: "Network problem. Please check your connection and try again." });
+    }
+    setBusy(false);
+  };
+  const orderAgain = async (items: OrderView["items"]) => {
+    const missing = await refillCart(items);
+    if (missing === null) setChangeMsg("We couldn't fill your cart just now. Please press Order again.");
+    else if (missing.length === items.length) setChangeMsg("Sorry, none of these items are available right now.");
+    else if (missing.length > 0) setChangeMsg(`No longer available: ${missing.join(", ")}. The rest is in your cart.`);
+    else router.push("/cart");
+  };
+  const cancelOrder = async (items: OrderView["items"] | null) => {
+    setBusy(true); setChangeMsg("");
+    try {
+      const r = await fetch(`/api/v1/orders/${encodeURIComponent(token)}/cancel`, { method: "POST" });
+      const j = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+      if (!r.ok) setChangeMsg(j?.error?.message ?? "We couldn't cancel the order. Please try again.");
+      else if (items) await orderAgain(items);
+      setAskCancel(false);
+      await load();   // also after a refusal: it may just have been paid
+    } catch {
+      setChangeMsg("Network problem. Please check your connection and try again.");
+    }
+    setBusy(false);
   };
 
   /* v1.44.0 — skeleton until the first fetch lands. */
@@ -454,7 +541,7 @@ function OrderInner() {
                    much as the button agrees with it.
       Bank transfer stays available in both cases, which is
       the escape hatch if something really has gone wrong. */
-  const payNow = (via: "fpx" | "duitnow_qr") => (
+  const payNow = (via: OnlineMethod) => (
     <>
       <button type="button" onClick={() => void payOnline(via)}
         disabled={paying || checking || outcome === "slow"}
@@ -465,6 +552,12 @@ function OrderInner() {
           : outcome === "declined" ? `Try again — pay ${fmtRM(order.total_cents)}`
           : `Pay ${fmtRM(order.total_cents)} now`}
       </button>
+      {payUrl && !paying && !checking && outcome !== "slow" && (
+        <div className="mt-2.5 rounded-xl bg-elfia-veil px-3 py-2.5 text-xs leading-relaxed text-elfia-deep">
+          <p className="font-medium">Payment page didn&apos;t open? Open it here. If you have already paid, don&apos;t pay again.</p>
+          <a href={payUrl} className="mt-1 inline-block py-1.5 text-sm font-semibold underline underline-offset-2">Open payment page</a>
+        </div>
+      )}
       {payMsg && (
         <p className="mt-2.5 rounded-xl bg-elfia-veil px-3 py-2 text-xs leading-relaxed font-medium text-elfia-deep">
           {payMsg}
@@ -653,16 +746,15 @@ function OrderInner() {
                 </MethodRow>
               )}
 
-              {/* v1.50.0 — its own row, and only when the Worker says it can:
-                  an older Worker would open the FPX page instead. No in-app
-                  warning here: nobody logs in to a bank on this page. */}
-              {order.config.gateway && order.config.gateway_qr && (
-                <MethodRow id="duitnow_qr" checked={method === "duitnow_qr"} onSelect={() => choose("duitnow_qr")}
-                  title="DuitNow QR" badge="Instant"
-                  note="Scan with your banking app or e-wallet — secured by Bayarcash. On this phone? Save the QR image, then open it from the scanner in your app.">
-                  {payNow("duitnow_qr")}
+              {/* v1.57.0 — a row each, and only what the Worker says it can
+                  raise: an older Worker would open the FPX page instead. No
+                  in-app warning: nobody logs in to a bank on these pages. */}
+              {order.config.gateway && MORE_METHODS.filter((m) => order.config.gateway_methods?.includes(m.id)).map((m) => (
+                <MethodRow key={m.id} id={m.id} checked={method === m.id} onSelect={() => choose(m.id)}
+                  title={m.title} badge={m.badge} note={m.note}>
+                  {payNow(m.id)}
                 </MethodRow>
-              )}
+              ))}
 
               <MethodRow id="transfer" checked={method === "transfer"} onSelect={() => choose("transfer")}
                 title="Bank transfer" note="Transfer manually, then upload the receipt. We confirm by hand — usually within a few hours.">
@@ -711,10 +803,20 @@ function OrderInner() {
           {cancelled ? (
             <div className="rounded-2xl border border-red-200 bg-red-50 p-5">
               <p className="text-sm font-semibold text-red-800">This order was cancelled.</p>
-              <p className="mt-1 text-xs text-red-700">WhatsApp us if that is unexpected — we can place it again.</p>
+              <p className="mt-1 text-xs text-red-700">You can order the same items again, or WhatsApp us if you did not expect this.</p>
+              <button type="button" className={`${btnClass} mt-4 w-full`} disabled={busy}
+                onClick={() => { setBusy(true); setChangeMsg(""); void orderAgain(order.items).finally(() => setBusy(false)); }}>
+                {busy ? "Filling your cart…" : "Order again"}
+              </button>
             </div>
           ) : (
             <Progress order={order} />
+          )}
+          {changeMsg && (
+            <p role="status" className="mt-3 rounded-xl bg-elfia-veil px-3 py-2.5 text-xs leading-relaxed font-medium text-elfia-deep">
+              {changeMsg}{" "}
+              {cancelled && <Link href="/cart" className="underline underline-offset-2">Go to cart</Link>}
+            </p>
           )}
         </div>
 
@@ -741,9 +843,76 @@ function OrderInner() {
             <Icon name="pin" size={15} className="text-elfia-rose" /> Delivering to
           </p>
           <p className="mt-1.5 text-xs leading-relaxed text-elfia-muted">
-            {order.customer_name} · {order.phone}<br />{order.address}
+            {order.customer_name} · {order.phone}<br /><span className="break-words whitespace-pre-line">{order.address}</span>
           </p>
+          {awaitingPayment && !parts && (
+            <>
+              <button type="button" className={`${btnGhost} mt-3 w-full`}
+                onClick={() => { setAddrMsg(null); setAddrErrors({}); setParts(parseAddress(order.address) ?? EMPTY_ADDRESS); }}>
+                Change address
+              </button>
+              <p className="mt-2 text-[11px] text-elfia-muted">You can change it until your payment is confirmed and we start packing.</p>
+            </>
+          )}
+          {awaitingPayment && parts && (
+            <form className="mt-4 border-t border-elfia-line pt-4" noValidate onSubmit={(e) => void saveAddress(e, order.address)}>
+              <AddressFields value={parts} errors={addrErrors} oldText={parseAddress(order.address) ? null : order.address}
+                onChange={(next) => { setParts(next); if (Object.keys(addrErrors).length) setAddrErrors(checkAddress(next)); }} />
+              <button type="submit" className={`${btnClass} mt-4 w-full`} disabled={busy}>{busy ? "Saving…" : "Save address"}</button>
+              <button type="button" className="mt-1 h-11 w-full text-sm font-semibold text-elfia-deep underline underline-offset-2"
+                disabled={busy} onClick={() => { setParts(null); setAddrMsg(null); }}>
+                Keep the current address
+              </button>
+            </form>
+          )}
+          {addrMsg && <p role="status" className={`mt-3 text-xs font-medium ${addrMsg.ok ? "text-emerald-700" : "text-red-700"}`}>{addrMsg.text}</p>}
         </div>
+
+        {/* ---- changed your mind? (v1.54.0) ----
+            Hidden while a payment may be on its way: cancelling then would
+            leave the customer waiting for a refund. */}
+        {order.status === "pending_payment" && outcome !== "slow" && !checking && (
+          <div className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
+            <p className="text-sm font-semibold text-elfia-ink">Changed your mind?</p>
+            {!askCancel ? (
+              <>
+                <p className="mt-1.5 text-xs leading-relaxed text-elfia-muted">
+                  You can cancel this order or change what is in it until you pay.
+                </p>
+                <button type="button" className={`${btnGhost} mt-3 w-full`} onClick={() => { setChangeMsg(""); setAskCancel(true); }}>
+                  Cancel or change order
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="mt-1.5 text-xs leading-relaxed text-elfia-body">
+                  Both choices cancel {order.order_number}. If you have already sent a bank transfer, keep the order and upload your receipt instead.
+                </p>
+                <div className="mt-3 space-y-2">
+                  <button type="button" className={`${btnClass} w-full`} disabled={busy} onClick={() => void cancelOrder(order.items)}>
+                    {busy ? "Please wait…" : "Cancel and edit in cart"}
+                  </button>
+                  <button type="button" className={`${btnGhost} w-full`} disabled={busy} onClick={() => void cancelOrder(null)}>
+                    Cancel order
+                  </button>
+                  <button type="button" className="h-11 w-full text-sm font-semibold text-elfia-deep underline underline-offset-2"
+                    disabled={busy} onClick={() => setAskCancel(false)}>
+                    Keep order
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {(order.status === "payment_review" || order.status === "paid") && (
+          <p className="mt-4 text-center text-xs text-elfia-muted">
+            {order.status === "paid" ? "Wrong address, or need to change this order?" : "Need to cancel or change this order?"}{" "}
+            <a className="font-semibold text-elfia-deep underline" rel="noopener noreferrer" target="_blank"
+              href={`https://wa.me/${order.config.whatsapp_digits}?text=${encodeURIComponent(`Hi ELFIA! I would like to cancel or change my order ${order.order_number}.`)}`}>
+              WhatsApp us
+            </a>
+          </p>
+        )}
 
         <p className="mt-4 text-center text-[11px] text-elfia-muted">
           Bookmark this page — it always shows your latest order status.

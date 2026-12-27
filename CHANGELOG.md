@@ -1,20 +1,208 @@
-## v1.50.0 (26-12-2026) — pay by DuitNow QR
+## v1.57.0 (27-12-2026) — pay by DuitNow QR or Boost PayFlex
 
-The order page offers DuitNow QR as its own choice beside FPX and bank
-transfer. It is Bayarcash channel 6 and uses the same keys, callback and
-settlement as FPX, so there is no migration.
+The owner saw more channels in the Bayarcash package than the shop offers. The
+order page now has DuitNow QR and Boost PayFlex as choices of their own beside
+FPX and bank transfer (Bayarcash channels 6 and 8). They use the same keys,
+callback and settlement as FPX. No database change. The QR part was first
+written as 1.50.0 and never published.
 
-**Before publishing:** Bayarcash must switch DuitNow QR on for the portal.
-Until they do, pressing it only shows "please choose another way to pay".
+**Before publishing:** both channels must be switched on for the ELFIA portal
+at Bayarcash. Until then, pressing one only shows "please choose another way to
+pay".
 
-- The request key sent to Bayarcash now names the method, so switching from FPX
-  to QR within a minute opens the QR page and not the FPX one again.
-- A refused QR payment is recorded with its likely cause (channel not active).
+- One channel per payment, as Bayarcash's guide asks, so each is its own row.
+- The request key sent to Bayarcash now names the method, so switching within a
+  minute never reopens the other method's page.
+- A refused payment is recorded with its likely cause (channel not active).
 - `payment_method` stays `fpx` for every online payment: the portal reads it as
   "paid through the gateway". The order's history now says "Paid online".
 
-`worker/src/bayarcash.ts`, `worker/src/index.ts`, `app/order/page.tsx`,
-`lib/config.ts`, `scratch/payment-settlement-check.mjs`.
+## v1.56.0 (27-12-2026) — an address that can be delivered to
+
+The owner: each line must be filled in correctly so a parcel is not sent to the
+wrong place, and customers can edit the address until the order is prepared.
+
+- **Line by line.** Checkout and the account page ask for the unit, street,
+  area, postcode, city and state separately. The page and the server check them
+  with the same rules (`lib/address.ts`), and the page shows the finished label.
+- **Postcode and state.** The postcode fills in the state. If they disagree the
+  customer must fix one or tick to confirm, as some border towns do differ.
+- **Change address** on the order page until payment is confirmed. After that
+  the shop is packing, and the page points to WhatsApp.
+- A phone number needs 9 to 15 digits.
+- An address from the old single box is shown to copy from, never split by
+  guesswork.
+
+The order still stores one text, so the portal needs no change; an edit reaches
+it with the next read. No database change.
+
+## v1.55.0 (27-12-2026) — an unpaid order can be corrected from the portal
+
+The owner wants to see the website orders in the portal, adjust the postage
+together with an edit, and cancel a dummy order.
+
+- **Edit.** The portal can change the postage, name, phone and address of an
+  unpaid order. The shop works out the new total, and the customer's order page
+  shows it. Items stay as they are: cancel and order again.
+- **Postage is locked** once a receipt is sent or an online payment page has
+  been opened, since that page still charges the old total. Pay checks the
+  total again, so nobody is sent to pay an old one.
+- **Cancel from the portal** asks the bank first, as the customer's own cancel
+  does. A paid order is still never cancelled; the owner chose to keep that.
+
+No database change. Publish the shop before the portal.
+`worker/src/index.ts`, `PORTAL-BRIDGE-SPEC.md`.
+
+## v1.54.2 (27-12-2026) — a new flash sale tag
+
+The owner found the red "FLASH" pill unattractive and picked a two-part tag
+from three drawn on a real card: the saving ("-51%") in red, the time left in
+white. The percentage comes from the two prices, rounded down. The product page
+has a larger one. `app/ui.tsx`, `app/globals.css`.
+
+## v1.54.1 (27-12-2026) — the Mocha card is no longer cut off
+
+The owner: "cut off not properly". The close-up on the Mocha card cut through
+the model's hand and the shawl's hem. That one card now shows more of the
+photo; the others are unchanged. `lib/look.ts`, `app/ui.tsx`.
+
+## v1.54.0 (27-12-2026) — customers can cancel, change and find an order
+
+The owner: a customer who changes their mind could not get back to the order,
+cancel it and place a new one.
+
+- **Cancel or change.** Until the order is paid, its page offers "Cancel order"
+  and "Cancel and edit in cart". The pieces go back on the shelf and the portal
+  is told, as with a cancel from the shop. An online payment is checked with
+  the bank first. Once a receipt is sent or the order is paid, the page points
+  to WhatsApp instead.
+- **Order again** on any cancelled order, for what is still in stock.
+- **Phone number alone** on /track shows status, total and month for the last
+  90 days. The owner chose this over opening the order, which shows a home
+  address. Opening one still needs the order number.
+- Five wrong order numbers a day for one phone number, then no more.
+- Checkout's "you already have unpaid orders" message links to /track.
+
+## v1.53.2 (26-12-2026) — the front photo is there at once
+
+The owner saw the photo at the top of the home page load late on every
+refresh. It waited for the page's code and the product list, behind a grey
+block, and then faded in.
+
+- The photo shown last time goes up while the page is still being read. Prices
+  are never remembered; they come from the live list as before.
+- The product list is asked for at once, which helps a first visit too.
+- The first photo no longer fades in. The next shades still do.
+- The photo no longer jumps down on a phone when the prices arrive.
+
+`app/page.tsx`.
+
+## v1.53.1 (26-12-2026) — Collections and Catalog match the new cards, bigger heart
+
+The owner found the heart on the new cards too small. It is 26 px instead of
+18, in the deep brand colour instead of the pale one, with a 48 px tap area.
+The heart on the product page photo is 24 px. `app/ui.tsx`, `app/p/page.tsx`.
+
+Collections and Catalog still had the old mauve circles. The owner chose to
+have both match the product cards: close 3:4 photos on linen, with the
+spotlight.
+
+- **Collections** is a grid of large photos. No two collections show the same
+  photo while there is another to use, and "All shades" is the last card in
+  place of the "Browse everything" button.
+- **Catalog** keeps its cover, PDF, codes and live prices.
+
+## v1.53.0 (26-12-2026) — new product cards
+
+The owner asked for product cards in the latest hijab and fashion shop style,
+and picked this from three drawn with the shop's real products.
+
+- **Closer photos.** The scarf fills a 3:4 card. When the spotlight comes on,
+  the photo moves back to its full frame, which makes room for ELFIA above.
+- **One background.** Every card and the product page use the same soft linen,
+  without the mauve circle. A wall in each scarf's own colour was tried; the
+  owner found it too colourful, and the scarf should be what stands out.
+- **Quieter buying.** A bag button on the photo adds to the cart, and the heart
+  sits beside the name. The "Sale" tag is gone: the old price is struck beside
+  the new one. Sold out, low stock and flash sale tags stay.
+- **New photos need nothing.** A photo added in the portal is measured by the
+  browser (`lib/look.ts`). One with its own background is shown whole, as it is.
+
+Nothing in `worker/`, the order page or payments changed.
+
+## v1.52.1 (26-12-2026) — the Pay button cannot get stuck
+
+If the browser did not leave for Bayarcash (an extension, a stalled network, or
+Back restoring the page), the button stayed grey on "Opening secure payment…"
+with no way forward but a reload.
+
+- After six seconds it works again, with an "Open payment page" link beside it.
+- Coming back with Back frees it at once, and first asks whether the payment
+  has already landed.
+- A request that gets no answer in 20 seconds now says so.
+
+`app/order/page.tsx`.
+
+## v1.52.0 (26-12-2026) — new product photos load fast by themselves
+
+A photo added in the portal reached the shop at full size, about 900 KB, until
+someone ran a script and committed the result. The shop now asks Cloudflare for
+a light copy of any product photo that has none, so nobody has to do anything.
+
+- **One switch, in Cloudflare.** Images, Transformations, on for the shop's
+  zone. Free up to 5,000 resized pictures a month, with no charge above that.
+- **Nothing can go blank.** With the switch off, or the free amount used up,
+  the original photo is shown as before.
+- The copies shipped with v1.51.0 are still used for the photos they match.
+
+Only `Photo` in `app/ui.tsx` changed: nothing in `worker/`, and no payments.
+
+## v1.51.0 (26-12-2026) — the shop looks like ELFIA
+
+The owner asked for the shop to look like the ELFIA brand, a spotlight that
+follows the cursor on product photos with the ELFIA name behind the model, and
+an easier way to buy. They chose the "Catalogue" look from three previews.
+(1.50.0 was the DuitNow QR change, published later as part of 1.57.0.)
+
+- **Look.** The logo's oxblood, the printed catalogue's linen, mauve and circle
+  behind each model, satin from its cover, and lettering close to the logo's.
+  The colours are still the tokens in `app/globals.css`; the two open-licence
+  fonts are in `app/fonts` and served by the shop.
+- **Spotlight.** `Spotlight` in `app/ui.tsx`. The wall behind the model is the
+  backdrop uploaded in the portal, so changing it there changes it here. A
+  phone has no cursor, so there the photo nearest the middle of the screen
+  lights by itself, one at a time, and a finger can still move the light.
+  "Reduce motion" keeps the light still and turns the self-lighting off.
+- **Buying.** Add to cart on every card, sold-out shades last, both collections
+  on the first screen, and delivery, payment and returns facts on the home,
+  product and cart pages. The product page shows cloth and size from the
+  printed catalogue (`lib/fabric.ts`), for the 22 codes it covers.
+- **Speed.** Product photos were about 900 KB each. The pages now ask for light
+  copies in `public/photos`. After changing photos in the portal, run
+  `node scratch/make-photos.mjs` and commit; until then the original is shown.
+- **Being found.** Titles and descriptions per page, product details for search
+  engines, a sitemap, and a branded picture for shared links.
+- **Fixed on the way.** The chosen quantity went back to 1 every 90 seconds. The
+  WhatsApp button covered Add to cart on phones. "Lightweight & opaque" is gone:
+  the catalogue rates the shawl 7/10 for sheerness.
+
+Prices, stock, orders and payments are untouched: nothing in `worker/` changed.
+
+## v1.49.3 (26-12-2026) — a page for each policy
+
+Bayarcash asks for a separate address for each policy. They were all on
+/policies.
+
+- New pages: /privacy, /terms, /refund and /shipping, linked from the footer.
+  /policies stays and lists them, so old links still work.
+- The delivery and return terms, and the bilingual privacy notice, are
+  unchanged. New: the terms page; a full refund
+  for a paid order cancelled within 24 hours and before it ships, paid within 3
+  working days; and a choice of replacement, waiting or refund when a paid item
+  cannot be supplied.
+- Corrected: the old page promised 48 hours to pay when the shop holds an order
+  for 12, and it listed bank transfer only. The hold time, delivery fee and
+  WhatsApp number are now read from the shop's live settings.
 
 ## v1.49.2 (26-12-2026) — /admin can be signed in to
 

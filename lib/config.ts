@@ -7,6 +7,8 @@
  * server-side — a stale cached page can never show an old bank account.
  */
 
+import type { AddressParts } from "@/lib/address";
+
 export const STORE = {
   name: "ELFIA OFFICIAL STORE",
   /* v1.5.2 — the CEO: "ELFIA branding name is First Sight, Forever Yours". */
@@ -196,7 +198,7 @@ export interface StoreConfig {
   shipping_cents: number;
   free_above_cents: number;
   gateway: boolean; // Stage B: true once the Bayarcash secrets are configured
-  gateway_qr?: boolean; // v1.50.0: this Worker can raise DuitNow QR payments
+  gateway_methods?: string[]; // v1.57.0: the online methods this Worker can raise
   /** v1.0.0 — hours an unpaid order holds its stock before it is released. */
   hold_hours?: number;
 }
@@ -267,7 +269,7 @@ export interface OrderView {
   customer_name: string;
   phone: string;
   address: string;
-  items: { name: string; qty: number; price_cents: number }[];
+  items: { product_id?: number; name: string; qty: number; price_cents: number }[];
   subtotal_cents: number;
   shipping_cents: number;
   total_cents: number;
@@ -342,6 +344,31 @@ export const addToCart = (id: number, qty: number): void => {
   if (line) line.qty = Math.min(99, line.qty + qty);
   else cart.push({ id, qty: Math.min(99, qty) });
   writeCart(cart);
+};
+
+/** v1.54.0 — put a past order's pieces back in the cart, as far as the shop
+    still has them. Raises a line to the ordered quantity instead of adding to
+    it, so pressing twice does not double the order. Returns the names left
+    out, or null when the shop could not be asked. */
+export const refillCart = async (items: OrderView["items"]): Promise<string[] | null> => {
+  let products: Product[];
+  try {
+    const r = await fetch("/api/v1/products");
+    if (!r.ok) return null;
+    products = ((await r.json()) as { products: Product[] }).products;
+  } catch { return null; }
+  const cart = readCart();
+  const missing: string[] = [];
+  for (const it of items) {
+    const p = products.find((x) => x.id === it.product_id);
+    if (!p || isSoldOut(p)) { missing.push(it.name); continue; }
+    const qty = Math.min(it.qty, maxQty(p));
+    const line = cart.find((l) => l.id === p.id);
+    if (line) line.qty = Math.max(line.qty, qty);
+    else cart.push({ id: p.id, qty });
+  }
+  writeCart(cart);
+  return missing;
 };
 
 export const cartCount = (): number => readCart().reduce((n, l) => n + l.qty, 0);
@@ -446,6 +473,9 @@ const prettyCollection = (raw: string): string =>
     ? raw.replace(/\b[a-z]/g, (c) => c.toUpperCase())
     : raw;
 
+/** One product's collection, as it is shown to a customer. */
+export const collectionLabel = (p: Product): string => prettyCollection(collectionOf(p));
+
 export const FEATURED_KEY = "featured";
 
 /** Every collection the live catalogue actually contains, alphabetical, with
@@ -501,7 +531,8 @@ export const sortProducts = (list: Product[], key: SortKey): Product[] => {
     case "price_asc": return out.sort((a, b) => a.price_cents - b.price_cents);
     case "price_desc": return out.sort((a, b) => b.price_cents - a.price_cents);
     case "name": return out.sort((a, b) => splitName(a.name).shade.localeCompare(splitName(b.name).shade));
-    default: return out.sort((a, b) => (b.featured ?? 0) - (a.featured ?? 0) || a.sort - b.sort || a.id - b.id);
+    /* v1.51.0 — a shade nobody can buy goes to the end, still findable. */
+    default: return out.sort((a, b) => Number(isSoldOut(a)) - Number(isSoldOut(b)) || (b.featured ?? 0) - (a.featured ?? 0) || a.sort - b.sort || a.id - b.id);
   }
 };
 
@@ -540,7 +571,8 @@ const forgetLegacy = (key: string): void => {
   try { window.localStorage.removeItem(key); } catch { /* private mode */ }
 };
 
-export interface CheckoutDraft { name: string; phone: string; address: string; email: string; notes: string }
+/** `address` is the old single box (before v1.56.0); `parts` replaced it. */
+export interface CheckoutDraft { name: string; phone: string; address: string; parts: AddressParts; email: string; notes: string }
 
 export const readDraft = (): Partial<CheckoutDraft> => {
   try {
@@ -618,8 +650,8 @@ export const inputClass =
   "h-12 w-full rounded-xl border border-elfia-line bg-white px-3.5 text-sm text-elfia-ink outline-none transition-colors placeholder:text-elfia-muted/70 focus:border-elfia-rose focus:ring-2 focus:ring-elfia-rose/25";
 export const labelClass = "mb-1.5 block text-xs font-medium text-elfia-muted";
 export const btnClass =
-  "inline-flex h-12 items-center justify-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white shadow-sm shadow-elfia-deep/20 transition-colors hover:bg-elfia-deeper disabled:opacity-50";
+  "inline-flex h-12 items-center justify-center bg-elfia-deep px-6 text-sm font-semibold text-white shadow-sm shadow-elfia-deep/20 transition-colors hover:bg-elfia-deeper disabled:opacity-50";
 export const btnGhost =
-  "inline-flex h-12 items-center justify-center rounded-full border border-elfia-line bg-white px-6 text-sm font-semibold text-elfia-body transition-colors hover:border-elfia-rose hover:text-elfia-deep";
+  "inline-flex h-12 items-center justify-center border border-elfia-line bg-white px-6 text-sm font-semibold text-elfia-body transition-colors hover:border-elfia-rose hover:text-elfia-deep";
 /** The white panel every screen is built from. */
 export const cardClass = "rounded-2xl border border-elfia-line bg-white";

@@ -95,6 +95,21 @@ const verify = index.slice(vStart, start);
   } else ok("a manual move claims the order before anything else changes");
 }
 
+/* ---- v1.55.0: the portal may correct an unpaid order, never its payment ---- */
+{
+  const ed = block(lf(index), "editOrder");
+  if (!/const total = o\.subtotal_cents \+ shipping;/.test(ed) || /body[!?.]*\.?total_cents/.test(ed)) {
+    fail("editOrder() takes a total from the request instead of working it out");
+  } else ok("an edited order's total is worked out here");
+  if (!/status = 'pending_payment' AND bill_id IS NULL\s+AND NOT EXISTS \(SELECT 1 FROM payment_intents WHERE order_id = orders\.id\)/.test(ed)) {
+    fail("postage can change after a bank page was opened for the old total");
+  } else ok("postage is locked, in the write itself, once a bank page exists");
+  const pay = index.slice(index.indexOf("const payMatch = path.match"), vStart);
+  if (!/nowDue\.total_cents !== o\.total_cents/.test(pay) || pay.indexOf("nowDue.total_cents") < pay.indexOf("INSERT OR IGNORE INTO payment_intents")) {
+    fail("/pay no longer re-checks the total after putting the bank page on record");
+  } else ok("/pay never sends a customer to pay an old total");
+}
+
 /* ---- P2: the checksum is mandatory ---- */
 {
   if (!/if \(sig !== true\)/.test(cb)) {

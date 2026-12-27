@@ -17,8 +17,8 @@
  *
  * So the catalog is no longer a picture of a document. It is the SAME DATA
  * every other page uses — `/api/v1/products` — laid out to look like the
- * printed lookbook: the cream ground, the circular photo tiles, the shade
- * name, the price. Every price here is the price the customer will be
+ * printed lookbook: the cream ground, the photo tiles (round until v1.53.1,
+ * now the shop's own 3:4 cards), the shade name, the price. Every price here is the price the customer will be
  * charged, including a sale struck through, and it refreshes on the same
  * signal as the rest of the shop (useDataRefresh, v1.16.0).
  *
@@ -47,11 +47,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
-  STORE, collectionsOf, comparePrice, fmtRM, imageUrl, isSoldOut, splitName,
+  STORE, collectionsOf, comparePrice, fmtRM, isSoldOut, splitName,
   type Product,
 } from "@/lib/config";
 
-import { Icon, Skel, useDataRefresh } from "../ui";
+import { Icon, Skel, Spotlight, useDataRefresh } from "../ui";
 
 /** The catalog's cover, from the stable route: the CEO's uploaded cover
     when one exists (v1.21.0), the shipped one otherwise. It carries no
@@ -64,61 +64,30 @@ const COVER = "/api/v1/catalog-cover";
     addresses, so nothing already shared breaks. */
 const PDF = "/catalog.pdf";
 
-/** One shade, drawn the way the printed lookbook draws it: a photo in a
-    circle, the name, the price. The price is the live one. */
+/** One shade: the same close photo on linen as the product cards, with its
+    live price and its code. The ELFIA wall the owner asked for behind the
+    model (v1.30.0, the portal's own upload since v1.32.0) comes up with the
+    spotlight. */
 function Tile({ p }: { p: Product }) {
   const { shade } = splitName(p.name);
   const was = comparePrice(p);
   const sold = isSoldOut(p);
   return (
-    <Link href={`/p?id=${p.id}`} className="group flex flex-col items-center text-center">
-      <span className="relative block aspect-square w-full overflow-hidden rounded-full bg-elfia-blush ring-1 ring-elfia-line">
-        {/* v1.30.0 — the CEO: "when I cursor to it, it will appear the
-            background of ELFIA." The backdrop sits behind the product photo
-            and fades in on hover. With a cut-out photo the model appears to
-            step back into the ELFIA studio; with an opaque photo the layer
-            is simply never seen. Touch screens have no cursor and keep the
-            still tile.
-            v1.32.0 — the image itself is the portal's now ("this I can
-            upload by myself in portal!"): one stable worker URL serves the
-            uploaded backdrop when one exists and the shipped ELFIA backdrop
-            otherwise, so this page never knows or cares which. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/api/v1/tile-backdrop" alt="" aria-hidden
-          className="absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-opacity duration-500 group-hover:opacity-100"
-          loading="lazy" decoding="async" />
-        {p.image_key ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          /* `relative` is load-bearing: the backdrop above is positioned,
-             and a positioned box paints over a static one whatever the
-             source order — without it the photo would sit UNDER its own
-             hover backdrop. */
-          <img src={imageUrl(p.image_key)} alt={shade}
-            className="relative h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
-            loading="lazy" decoding="async" />
-        ) : (
-          <span className="flex h-full w-full items-center justify-center text-[11px] text-elfia-muted">
-            Photo coming
-          </span>
-        )}
-        {sold && (
-          <span className="absolute inset-x-0 bottom-0 bg-[#40292f]/75 py-1 text-[10px] font-semibold tracking-wider text-white uppercase">
-            Sold out
-          </span>
-        )}
+    <Link href={`/p?id=${p.id}`} className="group block">
+      <span className="relative block">
+        <Spotlight k={p.image_key} alt="" dim={sold} close className="aspect-[3/4]"
+          sizes="(min-width: 1024px) 38vw, 75vw" />
+        {sold && <span className="absolute bottom-3 left-3 bg-white px-2.5 py-1 text-xs font-semibold text-elfia-body">Sold out</span>}
       </span>
-
-      <span className="mt-2.5 block text-[13px] leading-snug font-semibold text-elfia-deep sm:text-sm">
+      <span className="display mt-3 block text-xl leading-tight text-elfia-ink group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4">
         {shade}
       </span>
       {/* THE LIVE PRICE. This is the whole reason the page was rebuilt. */}
-      <span className="mt-0.5 block text-xs text-elfia-body sm:text-[13px]">
-        <span className={was ? "font-semibold text-elfia-deep" : ""}>{fmtRM(p.price_cents)}</span>
-        {was && <s className="ml-1.5 text-elfia-muted">{fmtRM(was)}</s>}
+      <span className="mt-1 block text-[15px] font-semibold text-elfia-deep">
+        {fmtRM(p.price_cents)}
+        {was && <s className="ml-1.5 text-[13px] font-normal text-elfia-muted">{fmtRM(was)}</s>}
       </span>
-      {p.sku && (
-        <span className="mt-0.5 block font-mono text-[10px] tracking-wider text-elfia-muted">{p.sku}</span>
-      )}
+      {p.sku && <span className="mt-0.5 block text-xs tracking-wider text-elfia-muted">{p.sku}</span>}
     </Link>
   );
 }
@@ -162,7 +131,7 @@ export default function Catalog() {
         <div className="mt-6 text-center">
           <p className="text-[11px] font-semibold tracking-[0.28em] text-elfia-rose uppercase">The lookbook</p>
           <h1 className="mt-2 text-3xl font-bold text-elfia-ink sm:text-4xl">ELFIA Catalog</h1>
-          <p className="mt-1.5 text-sm font-medium tracking-wide text-elfia-deep italic">{STORE.tagline}</p>
+          <p className="display mt-1.5 text-xl text-elfia-deep">{STORE.tagline}</p>
           <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-elfia-muted">
             Every shade we make, with today&apos;s prices — this page is priced
             from the shop itself, so what you see here is what you pay.
@@ -171,11 +140,11 @@ export default function Catalog() {
 
         <div className="mt-6 flex flex-wrap justify-center gap-2.5">
           <Link href="/shop"
-            className="inline-flex h-11 items-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
+            className="inline-flex h-11 items-center bg-elfia-deep px-6 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
             Shop the collection
           </Link>
           <a href={PDF} target="_blank" rel="noopener noreferrer"
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-elfia-line bg-white px-5 text-sm font-semibold text-elfia-deep transition-colors hover:border-elfia-rose">
+            className="inline-flex h-11 items-center gap-2 border border-elfia-line bg-white px-5 text-sm font-semibold text-elfia-deep transition-colors hover:border-elfia-rose">
             <Icon name="download" size={16} />
             Open the PDF
           </a>
@@ -203,7 +172,7 @@ export default function Catalog() {
                 Your browser will not show a PDF inside a page.
               </p>
               <a href={PDF} target="_blank" rel="noopener noreferrer"
-                className="inline-flex h-11 items-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white">
+                className="inline-flex h-11 items-center bg-elfia-deep px-6 text-sm font-semibold text-white">
                 Open it in a new tab
               </a>
             </div>
@@ -213,7 +182,7 @@ export default function Catalog() {
         {/* ---- the shades, by collection ---- */}
         {/* v1.44.0 — skeleton until the first fetch lands: one collection
             section in its own shape — the wordmark-and-rule header, then the
-            tile grid (round photo, name, price) on the same breakpoints. */}
+            tile grid (photo, name, price) on the same breakpoints. */}
         {products === null && (
           <section className="mt-12" aria-busy="true">
             <div className="flex items-center gap-3">
@@ -221,12 +190,12 @@ export default function Catalog() {
               <span className="h-px flex-1 border-t border-dashed border-elfia-rose/60" />
               <Skel className="h-3 w-14" />
             </div>
-            <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+            <div className="mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:grid-cols-3 sm:gap-x-3.5 sm:gap-y-9 lg:grid-cols-4 xl:grid-cols-5">
               {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="flex flex-col items-center">
-                  <Skel className="aspect-square w-full rounded-full" />
-                  <Skel className="mt-3 h-3.5 w-2/3" />
-                  <Skel className="mt-2 h-3 w-1/3" />
+                <div key={i}>
+                  <Skel className="aspect-[3/4] w-full" />
+                  <Skel className="mt-3 h-5 w-2/3" />
+                  <Skel className="mt-2 h-4 w-1/2" />
                 </div>
               ))}
             </div>
@@ -253,7 +222,7 @@ export default function Catalog() {
               </span>
             </div>
 
-            <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+            <div className="mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:grid-cols-3 sm:gap-x-3.5 sm:gap-y-9 lg:grid-cols-4 xl:grid-cols-5">
               {items.map((p) => <Tile key={p.id} p={p} />)}
             </div>
 
@@ -273,7 +242,7 @@ export default function Catalog() {
             product&apos;s own page. Delivery across Malaysia.
           </p>
           <Link href="/shop"
-            className="mt-4 inline-flex h-11 items-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
+            className="mt-4 inline-flex h-11 items-center bg-elfia-deep px-6 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
             Go to the shop
           </Link>
         </div>

@@ -21,7 +21,8 @@
  * Bayarcash API v3 facts this module relies on (read 05-09-2026 at
  * api.webimpian.support/bayarcash):
  *   - Auth: `Authorization: Bearer <Personal Access Token>`.
- *   - POST /v3/payment-intents with payment_channel (1 = FPX, 6 = DuitNow QR), portal_key,
+ *   - POST /v3/payment-intents with payment_channel (1 = FPX, 6 = DuitNow QR,
+ *     8 = Boost PayFlex), portal_key,
  *     order_number, amount (RINGGIT with two decimals - "39.00" - NOT sen;
  *     the database holds sen, so this file converts at the edge and nowhere
  *     else), payer_name, payer_email, optional payer_telephone_number,
@@ -67,11 +68,14 @@ const base = (env: Env): string =>
   env.BAYARCASH_SANDBOX === "1" ? "https://api.console.bayarcash-sandbox.com/v3" : "https://api.console.bayar.cash/v3";
 
 /** How a customer may pay online, and Bayarcash's channel number for it.
-    v1.50.0 adds DuitNow QR. FPX is on by default; every other channel must be
-    switched on for the portal by Bayarcash first. One channel per payment:
-    their documents disagree on whether one intent may offer several. */
-const CHANNELS = { fpx: 1, duitnow_qr: 6 } as const;
+    v1.57.0 adds DuitNow QR and Boost PayFlex. FPX is on by default; every other
+    channel must be switched on for the portal at Bayarcash first. One channel
+    per payment: their reference takes a single number. */
+const CHANNELS = { fpx: 1, duitnow_qr: 6, boost_payflex: 8 } as const;
 export type PayMethod = keyof typeof CHANNELS;
+export const PAY_METHODS = Object.keys(CHANNELS) as PayMethod[];
+const NAMES: Record<PayMethod, string> = { fpx: "Online banking", duitnow_qr: "DuitNow QR", boost_payflex: "Boost PayFlex" };
+export const methodName = (m: PayMethod): string => NAMES[m];
 export const isPayMethod = (v: unknown): v is PayMethod => typeof v === "string" && Object.hasOwn(CHANNELS, v);
 
 const headers = (env: Env): Record<string, string> => ({
@@ -185,7 +189,7 @@ export async function bayarcashCreateIntent(
     const local = digits.startsWith("60") ? digits.slice(2) : digits.replace(/^0/, "");
     if (/^1\d{8,9}$/.test(local)) payload.payer_telephone_number = `60${local}`;
 
-    /* v1.50.0 — the method is part of the key. Without it, someone who opened
+    /* v1.57.0 — the method is part of the key. Without it, someone who opened
        FPX and switched to QR within the minute would be handed the FPX page. */
     const r = await fetch(`${base(env)}/payment-intents`, {
       method: "POST",
@@ -207,8 +211,8 @@ export async function bayarcashCreateIntent(
 
 /** Turn an intent failure into a sentence that names the fix. */
 export function bayarcashFailureHint(status: number, sandbox: boolean, method: PayMethod = "fpx"): string {
-  if (method === "duitnow_qr" && (status === 400 || status === 403 || status === 422)) {
-    return "Bayarcash refused a DuitNow QR payment - read the detail above. If FPX works, the usual cause is that DuitNow QR is not switched on for this portal: ask Bayarcash to activate it.";
+  if (method !== "fpx" && (status === 400 || status === 403 || status === 422)) {
+    return `Bayarcash refused a ${NAMES[method]} payment - read the detail above. If FPX works, the usual cause is that ${NAMES[method]} is not switched on for this portal: ask Bayarcash to activate it.`;
   }
   if (status === 401) {
     return `Bayarcash rejected the Personal Access Token. If it was regenerated in the console, the shop is still holding the old one - set it again with \`wrangler secret put BAYARCASH_PAT\`. Check too that it is a ${sandbox ? "sandbox" : "live"} token: sandbox and live are separate accounts.`;

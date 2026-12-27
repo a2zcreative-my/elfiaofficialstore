@@ -1,13 +1,19 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 
 import { STORE } from "@/lib/config";
 
 import { BottomTabBar, ScrollTopButton, SiteFooter, SiteHeader, WhatsAppButton } from "./chrome";
 import "./globals.css";
 
+/* v1.51.0 — both faces are open licence and served by the shop itself: the
+   Content-Security-Policy allows no other origin. */
+const display = localFont({ src: "./fonts/oranienbaum.woff2", variable: "--font-oranienbaum", weight: "400", display: "swap" });
+const text = localFont({ src: "./fonts/hanken-grotesk.woff2", variable: "--font-hanken", weight: "100 900", display: "swap" });
+
 export const metadata: Metadata = {
-  title: "ELFIA OFFICIAL STORE — premium bawal, direct from ELFIA",
-  description: "First Sight, Forever Yours — shop the ELFIA bawal collection directly, delivered across Malaysia.",
+  title: "ELFIA OFFICIAL STORE — bawal and shawls, direct from ELFIA",
+  description: "First Sight, Forever Yours. Shop ELFIA bawal and chiffon shawls direct, with delivery across Malaysia.",
   metadataBase: new URL(STORE.url),
   /* v1.4.0 — on a phone the store is meant to be kept on the home screen, so
      it declares itself app-capable. This is a bookmark that opens without the
@@ -15,19 +21,20 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "ELFIA", statusBarStyle: "default" },
   openGraph: {
     title: "ELFIA OFFICIAL STORE",
-    description: "First Sight, Forever Yours — the ELFIA bawal collection, delivered across Malaysia.",
+    description: "First Sight, Forever Yours. Bawal and chiffon shawls, delivered across Malaysia.",
     url: STORE.url,
     siteName: STORE.name,
-    images: ["/collection/campaign-studio.jpg"],
+    images: [{ url: "/brand/share.jpg", width: 1200, height: 630, alt: "ELFIA: First Sight, Forever Yours" }],
     locale: "en_MY",
     type: "website",
   },
+  twitter: { card: "summary_large_image" },
 };
 
 /* The tab bar sits on the phone's bottom edge, so the page must own the whole
    viewport width and never zoom on an input focus. */
 export const viewport: Viewport = {
-  themeColor: "#7a2648",
+  themeColor: "#330a0f",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -35,8 +42,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-elfia-cream text-elfia-ink antialiased">
+    <html lang="en" className={`${display.variable} ${text.variable}`}>
+      <body className="min-h-screen bg-elfia-cream font-sans text-elfia-ink antialiased">
         <SiteHeader />
         {/* Every screen ends above the phone tab bar; on desktop there is no
             tab bar and the padding collapses.

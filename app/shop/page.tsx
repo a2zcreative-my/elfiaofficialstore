@@ -87,7 +87,7 @@ function ShopInner() {
           </Link>
           <div className="min-w-0">
             <h1 className="truncate text-xl font-bold text-elfia-ink sm:text-2xl">
-              {q ? `“${q}”` : (groupLabel ?? "All products")}
+              {q ? `“${q}”` : (groupLabel ?? "All shades")}
             </h1>
             {/* v1.44.0 — skeleton until the first fetch lands: the count is
                 a small block, not a word, until the products are in. */}
@@ -100,7 +100,7 @@ function ShopInner() {
         {/* collection chips — the same groups as /categories, one tap away */}
         <div className="rail -mx-4 mt-4 px-4 sm:mx-0 sm:flex-wrap sm:px-0">
           <button type="button" onClick={() => go({ c: null })}
-            className={`rail-item h-9 rounded-full px-4 text-[13px] font-medium transition-colors ${
+            className={`rail-item h-9 px-4 text-[13px] font-medium transition-colors ${
               !group ? "bg-elfia-deep text-white" : "bg-white text-elfia-body ring-1 ring-elfia-line hover:ring-elfia-rose"}`}>
             All <span className="ml-1 text-[11px] opacity-70">{counts(null)}</span>
           </button>
@@ -109,7 +109,7 @@ function ShopInner() {
             if (products !== null && n === 0) return null;   // never offer an empty shelf
             return (
               <button key={g.key} type="button" onClick={() => go({ c: g.key })}
-                className={`rail-item h-9 rounded-full px-4 text-[13px] font-medium transition-colors ${
+                className={`rail-item h-9 px-4 text-[13px] font-medium transition-colors ${
                   group === g.key ? "bg-elfia-deep text-white" : "bg-white text-elfia-body ring-1 ring-elfia-line hover:ring-elfia-rose"}`}>
                 {g.label} <span className="ml-1 text-[11px] opacity-70">{n}</span>
               </button>
@@ -120,12 +120,12 @@ function ShopInner() {
         {/* filter + sort */}
         <div className="mt-3 flex items-center gap-2">
           <button type="button" onClick={() => setSheet(sheet === "filter" ? null : "filter")}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium ring-1 transition-colors ${
+            className={`inline-flex h-9 items-center gap-1.5 px-3.5 text-[13px] font-medium ring-1 transition-colors ${
               inStockOnly ? "bg-elfia-veil text-elfia-deep ring-elfia-rose" : "bg-white text-elfia-body ring-elfia-line"}`}>
             <Icon name="filter" size={15} /> Filter{inStockOnly ? " · 1" : ""}
           </button>
           <button type="button" onClick={() => setSheet(sheet === "sort" ? null : "sort")}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-medium text-elfia-body ring-1 ring-elfia-line">
+            className="inline-flex h-9 items-center gap-1.5 bg-white px-3.5 text-[13px] font-medium text-elfia-body ring-1 ring-elfia-line">
             <Icon name="sort" size={15} /> {sortLabel}
           </button>
           {(q || group || inStockOnly) && (
@@ -153,18 +153,18 @@ function ShopInner() {
           <div className="mt-2 rounded-2xl border border-elfia-line bg-white p-4">
             <label className="flex items-center gap-2.5">
               <input type="checkbox" checked={inStockOnly} onChange={(e) => setInStock(e.target.checked)}
-                className="h-4 w-4 rounded border-elfia-line accent-[#7a2648]" />
+                className="h-4 w-4 rounded border-elfia-line accent-elfia-deep" />
               <span className="text-sm text-elfia-body">Hide sold-out shades</span>
             </label>
             <button type="button" onClick={() => setSheet(null)}
-              className="mt-4 h-10 w-full rounded-full bg-elfia-deep text-sm font-semibold text-white hover:bg-elfia-deeper">
+              className="mt-4 h-10 w-full bg-elfia-deep text-sm font-semibold text-white hover:bg-elfia-deeper">
               Show {shown.length} product{shown.length === 1 ? "" : "s"}
             </button>
           </div>
         )}
 
         {/* the grid */}
-        <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6" data-testid="product-grid">
+        <div className="mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:gap-x-3.5 sm:gap-y-9 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" data-testid="product-grid">
           {products === null ? <CardSkeleton n={6} /> : shown.map((p) => <ProductCard key={p.id} p={p} />)}
         </div>
 
@@ -172,7 +172,7 @@ function ShopInner() {
           <div className="mt-8">
             <EmptyState icon="search"
               title={q ? `Nothing matches “${q}”` : "Nothing in this collection yet"}
-              note={q ? "Try a shade name like Dusty Rose, or an SKU like LUMI001." : "Check back after the next live — new shades land here first."}
+              note={q ? "Try a colour, such as pink or blue." : "Check back after the next live — new shades land here first."}
               cta={{ href: "/shop", label: "See everything" }} />
           </div>
         )}

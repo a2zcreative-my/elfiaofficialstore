@@ -12,10 +12,12 @@ import { useSearchParams } from "next/navigation";
 
 import {
   addToCart, btnClass, btnGhost, comparePrice, countedStock, fmtRM, imageUrl, inputClass, isSoldOut, labelClass, lowStock,
-  maxQty, splitName, STORE, type Product,
+  cartCount, CART_EVENT, collectionLabel, maxQty, readCart, splitName, STORE, type Product,
 } from "@/lib/config";
+import { fabricOf } from "@/lib/fabric";
 
-import { CardSkeleton, FlashPill, Icon, ProductCard, SectionHeader, Skel, SkelText, WishHeart, useDataRefresh } from "./../ui";
+import { useStoreConfig } from "./../chrome";
+import { BuyingFacts, CardSkeleton, FlashPill, Icon, ProductCard, SectionHeader, Skel, SkelText, Spotlight, WishHeart, useDataRefresh } from "./../ui";
 
 /** The share row: the phone's own share sheet where there is one, a
     WhatsApp hand-off and a copy button everywhere else. */
@@ -120,8 +122,62 @@ function NotifyMe({ product }: { product: Product }) {
   );
 }
 
+/** v1.51.0 — what a customer needs the moment something is in the cart: that it
+    worked, how far free delivery is (from the live prices and settings, the
+    same sum the cart does), and the way to pay. */
+function InCart({ products }: { products: Product[] }) {
+  const config = useStoreConfig();
+  const [count, setCount] = useState(cartCount);
+  useEffect(() => {
+    const sync = () => setCount(cartCount());
+    window.addEventListener(CART_EVENT, sync);
+    return () => window.removeEventListener(CART_EVENT, sync);
+  }, []);
+  const total = readCart().reduce((n, l) => n + l.qty * (products.find((p) => p.id === l.id)?.price_cents ?? 0), 0);
+  const left = config && total > 0 ? config.free_above_cents - total : null;
+  return (
+    <div className="mt-5 bg-elfia-mauve/45 p-4" role="status">
+      <p className="flex items-center gap-2 font-semibold text-elfia-ink">
+        <Icon name="check" size={18} strokeWidth={2.2} /> In your cart: {count} item{count === 1 ? "" : "s"}
+      </p>
+      {left !== null && (
+        <p className="mt-1 text-[15px] text-elfia-body">
+          {left > 0 ? `Add ${fmtRM(left)} more for free delivery.` : "Your delivery is free."}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-3">
+        <Link href="/cart" className={btnClass}>Go to cart</Link>
+        <Link href="/shop" className={btnGhost}>Keep shopping</Link>
+      </div>
+    </div>
+  );
+}
+
+/** v1.51.0 — the page is one static file, so a search engine that runs the
+    page gets this product's own title, description, price and stock here. */
+function useProductMeta(p: Product | null | "missing") {
+  useEffect(() => {
+    if (!p || p === "missing") return;
+    const { shade } = splitName(p.name);
+    document.title = `${shade} ${collectionLabel(p)}, ${fmtRM(p.price_cents)} | ELFIA`;
+    const about = p.description || `${shade} from ELFIA, delivered across Malaysia.`;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", about);
+    const tag = document.createElement("script");
+    tag.type = "application/ld+json";
+    tag.textContent = JSON.stringify({
+      "@context": "https://schema.org", "@type": "Product", name: `${shade} ${collectionLabel(p)}`,
+      description: about, sku: p.sku ?? undefined, brand: { "@type": "Brand", name: "ELFIA" },
+      image: p.image_key ? new URL(imageUrl(p.image_key), STORE.url).href : undefined,
+      offers: { "@type": "Offer", url: `${STORE.url}/p?id=${p.id}`, priceCurrency: "MYR", price: (p.price_cents / 100).toFixed(2),
+        availability: `https://schema.org/${isSoldOut(p) ? "OutOfStock" : "InStock"}` },
+    });
+    document.head.append(tag);
+    return () => tag.remove();
+  }, [p]);
+}
+
 /** v1.44.0 — the product page's own shape while the product is on its way:
-    the same <main>, max-w-5xl column and two-column grid (sm:grid-cols-2),
+    the same <main>, max-w-6xl column and two-column grid (sm:grid-cols-2),
     the 3:4 photo frame, SKU line, title, price, description, stock pill,
     quantity + Add to cart, and the "You may also like" rail as cards. Used
     both as the Suspense fallback and while the fetch runs, so the customer
@@ -129,14 +185,14 @@ function NotifyMe({ product }: { product: Product }) {
 function ProductSkeleton() {
   return (
     <main className="px-4 py-4 sm:px-6 sm:py-8" aria-busy="true">
-      <div className="mx-auto w-full max-w-5xl">
+      <div className="mx-auto w-full max-w-6xl">
         <div className="mb-3 flex items-center gap-1.5">
           <Skel className="h-3 w-12" />
           <span className="text-xs text-elfia-line">/</span>
           <Skel className="h-3 w-28" />
         </div>
-        <div className="grid gap-7 sm:grid-cols-2 sm:gap-10">
-          <Skel className="aspect-[3/4] rounded-3xl" />
+        <div className="grid gap-6 sm:grid-cols-2 sm:gap-10 lg:gap-16">
+          <Skel className="aspect-[4/5]" />
           <div className="sm:pt-2">
             <Skel className="h-2.5 w-40" />
             <Skel className="mt-3 h-8 w-3/4" />
@@ -145,13 +201,13 @@ function ProductSkeleton() {
             <SkelText lines={3} className="mt-6" />
             <Skel className="mt-5 h-8 w-48 rounded-full" />
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <Skel className="h-12 w-32 rounded-full" />
-              <Skel className="h-12 flex-1 rounded-full sm:w-40 sm:flex-none" />
+              <Skel className="h-12 w-32" />
+              <Skel className="h-12 flex-1 sm:w-40 sm:flex-none" />
             </div>
             <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-elfia-line pt-5">
               <Skel className="h-3 w-24" />
-              <Skel className="h-9 w-20 rounded-full" />
-              <Skel className="h-9 w-24 rounded-full" />
+              <Skel className="h-9 w-20" />
+              <Skel className="h-9 w-24" />
             </div>
             <div className="mt-8 space-y-3 border-t border-elfia-line pt-5">
               <Skel className="h-3 w-2/3" /><Skel className="h-3 w-3/5" /><Skel className="h-3 w-1/2" />
@@ -181,6 +237,8 @@ function ProductInner() {
   /* v1.44.0 — null until "You may also like" has answered, so the rail
      draws card skeletons rather than appearing from nowhere a beat later. */
   const [others, setOthers] = useState<Product[] | null>(null);
+  const config = useStoreConfig();
+  useProductMeta(p);
   /* The phone buy bar exists ONLY while the real Add-to-cart button is off
      screen, and only on a phone. Rendering both at once would put two
      "Add to cart" buttons in the page at the same time — confusing for a
@@ -201,9 +259,12 @@ function ProductInner() {
      to the tab or 90s of reading has passed, so a price or discount changed
      in the portal reaches a page that is already open. */
   const refresh = useDataRefresh();
+  /* v1.51.0 — only a different product starts again at one. This sat in the
+     fetch below, so every 90 seconds, and on every return to the tab, the
+     quantity a customer had chosen went back to 1. */
+  useEffect(() => { setAdded(false); setQty(1); }, [id]);
   useEffect(() => {
     if (!id) { setP("missing"); return; }
-    setAdded(false); setQty(1);
     void fetch(`/api/v1/products/${id}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("not found"))))
       .then((j: { product: Product }) => setP(j.product))
@@ -214,6 +275,15 @@ function ProductInner() {
       .then((j: { products: Product[] }) => setOthers(j.products))
       .catch(() => setOthers([]));
   }, [id, refresh]);
+
+  /* The WhatsApp bubble sat on top of the buy bar's button. The bar says how
+     tall it is and the floating buttons ride above it (globals.css). */
+  const barUp = showBar && p !== null && p !== "missing" && !isSoldOut(p);
+  useEffect(() => {
+    if (!barUp) return;
+    document.documentElement.style.setProperty("--elfia-buybar", "4.25rem");
+    return () => { document.documentElement.style.removeProperty("--elfia-buybar"); };
+  }, [barUp]);
 
   /* v1.44.0 — skeleton until the first fetch lands. */
   if (p === null) return <ProductSkeleton />;
@@ -234,12 +304,18 @@ function ProductInner() {
   const counted = countedStock(p);
   const was = comparePrice(p); // v1.7.0 — the portal's discount
   const { series, shade } = splitName(p.name);
-  const collection = (p.category ?? "bawal") === "shawl" ? "Shawl" : "Bawal";
-  const also = (others ?? []).filter((o) => o.id !== p.id && (o.category ?? "bawal") === (p.category ?? "bawal")).slice(0, 4);
+  const fabric = fabricOf(p);
+  const add = () => {
+    const have = readCart().find((l) => l.id === p.id)?.qty ?? 0;
+    const n = Math.min(qty, maxQty(p) - have);   // never past what is on the shelf
+    if (n > 0) addToCart(p.id, n);
+    setAdded(true);
+  };
+  const also = (others ?? []).filter((o) => o.id !== p.id && collectionLabel(o) === collectionLabel(p) && !isSoldOut(o)).slice(0, 4);
 
   return (
     <main className="px-4 py-4 sm:px-6 sm:py-8">
-      <div className="mx-auto w-full max-w-5xl">
+      <div className="mx-auto w-full max-w-6xl">
         <nav className="mb-3 flex items-center gap-1.5 text-xs text-elfia-muted">
           <Link href="/shop" className="flex items-center gap-1 hover:text-elfia-deep">
             <Icon name="back" size={14} /> Shop
@@ -248,38 +324,24 @@ function ProductInner() {
           <span className="truncate text-elfia-body">{shade}</span>
         </nav>
 
-        <div className="grid gap-7 sm:grid-cols-2 sm:gap-10">
-          {/* 3:4 — the shape of the product photography, so the whole shot
-              shows here even though the catalogue grid frames it 4:5. */}
-          <div className="group relative aspect-[3/4] overflow-hidden rounded-3xl bg-elfia-veil ring-1 ring-elfia-line">
-            {/* v1.33.0 — the same hover backdrop the cards and the /catalog
-                tiles use, so a cut-out model stands in the ELFIA studio here
-                too rather than on a flat pad. Seen only through a cut-out
-                photo; an opaque one covers it whole. */}
-            {p.image_key && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src="/api/v1/tile-backdrop" alt="" aria-hidden loading="lazy" decoding="async"
-                className="absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
-            )}
-            {p.image_key ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={imageUrl(p.image_key)} alt={p.name} className="relative h-full w-full object-cover object-top" />
-            ) : (
-              <div className="flex h-full items-center justify-center text-3xl font-bold tracking-widest text-elfia-rose/40">ELFIA</div>
-            )}
-            <div className="absolute top-3.5 right-3.5"><WishHeart id={p.id} className="h-10 w-10 shadow-sm" /></div>
+        <div className="grid gap-6 sm:grid-cols-2 sm:gap-10 lg:gap-16">
+          {/* 4:5 — the shape the portal's photos are made in. */}
+          <div className="relative self-start sm:sticky sm:top-32">
+            <Spotlight k={p.image_key} alt={`Model wearing ${shade}`} eager className="aspect-[4/5]"
+              sizes="(min-width: 1100px) 560px, (min-width: 640px) 50vw, 100vw" />
+            <div className="absolute right-3.5 bottom-3.5"><WishHeart id={p.id} className="shadow-sm" /></div>
             {out && (
-              <span className="absolute top-4 left-4 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-bold tracking-wider text-elfia-body uppercase">
+              <span className="absolute bottom-0 left-0 bg-white px-3 py-2 text-sm font-semibold text-elfia-body">
                 Sold out
               </span>
             )}
           </div>
 
           <div className="sm:pt-2">
-            <p className="text-[11px] font-semibold tracking-[0.2em] text-elfia-muted uppercase">
-              {[p.sku, `${collection} collection`].filter(Boolean).join(" · ")}
+            <p className="text-[15px] text-elfia-muted">
+              {[collectionLabel(p), p.sku].filter(Boolean).join(" · ")}
             </p>
-            <h1 className="mt-2 text-3xl leading-tight font-bold text-elfia-ink">{shade}</h1>
+            <h1 className="mt-1 !text-[clamp(2.5rem,5vw,4rem)] !leading-none text-elfia-ink">{shade}</h1>
             {series && <p className="mt-1 text-sm text-elfia-muted">{series}</p>}
             {/* The test ids are how scratch/live-price-check.mjs reads THIS
                 product's price rather than any of the prices in "You may also
@@ -294,7 +356,7 @@ function ProductInner() {
               {was && (
                 <>
                   <s className="ml-2 text-base font-normal text-elfia-muted" data-testid="product-was">{fmtRM(was)}</s>
-                  <span className="ml-2 align-middle rounded-full bg-elfia-gold px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">
+                  <span className="ml-2 inline-block bg-elfia-mauve px-2 py-1 align-middle text-xs font-semibold text-elfia-ink">
                     Save {fmtRM(was - p.price_cents)}
                   </span>
                 </>
@@ -302,7 +364,7 @@ function ProductInner() {
             </p>
 
             {p.description && (
-              <p className="mt-5 text-sm leading-relaxed whitespace-pre-wrap text-elfia-body">{p.description}</p>
+              <p className="mt-4 text-base leading-relaxed whitespace-pre-wrap text-elfia-body">{p.description}</p>
             )}
 
             <p className={`mt-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
@@ -316,23 +378,32 @@ function ProductInner() {
 
             {!out && (
               <div ref={buyRef} className="mt-6 flex flex-wrap items-center gap-3">
-                <div className="flex items-center rounded-full border border-elfia-line bg-white">
+                <div className="flex h-14 items-center border border-elfia-line bg-white">
                   <button type="button" aria-label="Decrease quantity" className="h-12 w-12 text-lg text-elfia-body" onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
                   <span className="w-8 text-center text-sm font-semibold tabular-nums">{qty}</span>
                   <button type="button" aria-label="Increase quantity" className="h-12 w-12 text-lg text-elfia-body" onClick={() => setQty((q) => Math.min(maxQty(p), q + 1))}>+</button>
                 </div>
-                <button type="button" className={`${btnClass} flex-1 sm:flex-none`} onClick={() => { addToCart(p.id, qty); setAdded(true); }}>
+                <button type="button" className={`${btnClass} !h-14 flex-1 !text-base`} onClick={add}>
                   Add to cart
                 </button>
               </div>
             )}
 
             {added && (
-              <div className="mt-4 flex flex-wrap gap-3">
-                <Link href="/cart" className={btnClass}>Go to cart</Link>
-                <Link href="/shop" className={btnGhost}>Keep shopping</Link>
-              </div>
+              <InCart products={others ?? [p]} />
             )}
+
+            {out && <NotifyMe product={p} />}
+
+            {fabric.length > 0 && (
+              <dl className="mt-8 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t border-elfia-line pt-6 text-[15px]">
+                {fabric.map(([k, v]) => (
+                  <div key={k} className="contents"><dt className="text-elfia-muted">{k}</dt><dd className="font-medium text-elfia-ink">{v}</dd></div>
+                ))}
+              </dl>
+            )}
+
+            <BuyingFacts config={config} className="mt-8 border-t border-elfia-line pt-6" />
 
             {/* v1.9.0 — the CEO: "thumbnail also should take the actual photo
                 of based on the product that customer want to share on the
@@ -344,16 +415,6 @@ function ProductInner() {
                 shot for every product — one static page, one set of tags. */}
             <ShareProduct product={p} />
 
-            {out && <NotifyMe product={p} />}
-
-            <ul className="mt-8 space-y-2 border-t border-elfia-line pt-5 text-xs text-elfia-muted">
-              <li className="flex items-center gap-2"><Icon name="truck" size={15} className="shrink-0 text-elfia-rose" /> Delivered across Malaysia with tracking.</li>
-              <li className="flex items-center gap-2"><Icon name="shield" size={15} className="shrink-0 text-elfia-rose" /> Pay by FPX online banking, DuitNow QR or bank transfer.</li>
-              <li className="flex items-center gap-2">
-                <Icon name="receipt" size={15} className="shrink-0 text-elfia-rose" />
-                <span>See the <Link href="/policies" className="underline hover:text-elfia-deep">delivery &amp; returns policy</Link>.</span>
-              </li>
-            </ul>
           </div>
         </div>
 
@@ -369,7 +430,7 @@ function ProductInner() {
           <section className="mt-14">
             <SectionHeader title="You may also like" href="/shop" />
             <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-4">
-              {also.map((o) => <ProductCard key={o.id} p={o} compact />)}
+              {also.map((o) => <ProductCard key={o.id} p={o} compact buy={false} />)}
             </div>
           </section>
         )}
@@ -380,14 +441,14 @@ function ProductInner() {
       {!out && showBar && (
         <div className="animate-rise above-tabbar fixed inset-x-0 z-30 border-t border-elfia-line bg-white px-4 py-2.5 lg:hidden">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-12 shrink-0 items-center rounded-full border border-elfia-line">
+            <div className="flex h-12 shrink-0 items-center border border-elfia-line">
               <button type="button" aria-label="Decrease quantity" className="h-12 w-10 text-lg text-elfia-body" onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
               <span className="w-6 text-center text-sm font-semibold tabular-nums">{qty}</span>
               <button type="button" aria-label="Increase quantity" className="h-12 w-10 text-lg text-elfia-body" onClick={() => setQty((q) => Math.min(maxQty(p), q + 1))}>+</button>
             </div>
-            <button type="button" onClick={() => { addToCart(p.id, qty); setAdded(true); }}
-              aria-label={`Add ${shade} to cart`}
-              className="h-12 flex-1 rounded-full bg-elfia-deep text-sm font-semibold text-white active:bg-elfia-deeper">
+            <button type="button" onClick={add}
+              aria-label={`Add ${shade} to cart, ${fmtRM(p.price_cents * qty)}`}
+              className="h-12 flex-1 bg-elfia-deep text-sm font-semibold text-white active:bg-elfia-deeper">
               Add · {fmtRM(p.price_cents * qty)}
             </button>
           </div>

@@ -74,7 +74,7 @@ export default function WishlistPage() {
               <div className="mt-8 rounded-2xl border border-elfia-line bg-white p-4 text-center">
                 <button type="button"
                   onClick={() => { buyable.forEach((p) => addToCart(p.id, 1)); setAdded(true); }}
-                  className="h-12 w-full rounded-full bg-elfia-deep text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper sm:w-auto sm:px-8">
+                  className="h-12 w-full bg-elfia-deep text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper sm:w-auto sm:px-8">
                   Add all {buyable.length} available to cart
                 </button>
                 {added && <p className="mt-2.5 text-xs font-medium text-elfia-deep">Added — open the cart when you are ready.</p>}

@@ -12,13 +12,16 @@
  * Everything in here is client-side: the heart reads localStorage.
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 import {
-  WISH_EVENT, comparePrice, flashCountdown, flashLeftMs, fmtRM, imageUrl, isSoldOut, lowStock,
-  readWishlist, splitName, toggleWish,
-  type Product,
+  WISH_EVENT, addToCart, collectionLabel, comparePrice, flashCountdown, flashLeftMs, fmtRM, imageUrl, isSoldOut, lowStock,
+  maxQty, readCart, readWishlist, splitName, toggleWish,
+  type Product, type StoreConfig,
 } from "@/lib/config";
+import LIGHT from "@/lib/photos.json";
+import LOOKS from "@/lib/looks.json";
+import { LOOK_WIDTH, ZOOMS, closeUp, lookOf, type Look } from "@/lib/look";
 
 /* ---------- icons ----------
    One 24px stroke set, so nothing on the storefront looks borrowed. */
@@ -161,7 +164,7 @@ export function useWishlist(): number[] {
   return ids;
 }
 
-export function WishHeart({ id, className = "" }: { id: number; className?: string }) {
+export function WishHeart({ id, className = "", plain = false }: { id: number; className?: string; /** No white disc: for use off the photo. */ plain?: boolean }) {
   const ids = useWishlist();
   const on = ids.includes(id);
   const [bump, setBump] = useState(false);
@@ -172,9 +175,9 @@ export function WishHeart({ id, className = "" }: { id: number; className?: stri
         const now = toggleWish(id);
         if (now) { setBump(true); setTimeout(() => setBump(false), 300); }
       }}
-      className={`flex h-9 w-9 items-center justify-center rounded-full bg-white/90 backdrop-blur transition-colors hover:bg-white ${
-        on ? "text-elfia-deep" : "text-elfia-muted"} ${className}`}>
-      <svg width="18" height="18" viewBox="0 0 24 24" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
+      className={`flex items-center justify-center rounded-full text-elfia-deep transition-colors ${
+        plain ? "h-12 w-12 hover:text-elfia-rose" : "h-11 w-11 bg-white/85 hover:bg-white"} ${className}`}>
+      <svg width={plain ? 26 : 24} height={plain ? 26 : 24} viewBox="0 0 24 24" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
         fill={on ? "currentColor" : "none"} stroke="currentColor" className={bump ? "animate-pop" : ""} aria-hidden="true">
         <path d="M12 20.5 4.2 13a4.8 4.8 0 0 1 6.8-6.8l1 1 1-1A4.8 4.8 0 0 1 19.8 13Z" />
       </svg>
@@ -186,9 +189,9 @@ export function WishHeart({ id, className = "" }: { id: number; className?: stri
    The CEO, 28-08-2026: "ELFIA should have a pill of Flash Sales to make the
    customer attracted."
 
-   Red, because that is the one colour this shop does not otherwise use — the
-   ordinary sale badge is gold, and a flash sale has to read as different at
-   a glance or it is just another badge.
+   v1.54.2 — the owner found the red pill unattractive and picked this from
+   three: how much is saved, in red, then the time left, in white. On a card
+   too narrow for both, the time drops under the saving.
 
    The countdown is what makes it work, and it is honest: it ticks off the
    deadline the portal set, and when the clock runs out the pill removes
@@ -215,29 +218,217 @@ export function FlashPill({ p, compact = false }: { p: Product; compact?: boolea
     return () => clearInterval(t);
   }, [p]);
   if (left === null) return null;
+  /* Rounded down, so the tag never promises more than the price gives. */
+  const was = comparePrice(p);
+  const off = was ? Math.floor(((was - p.price_cents) * 100) / was) : 0;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full bg-red-600 font-bold tracking-wider text-white uppercase ${
-        compact ? "px-2.5 py-1 text-[10px]" : "px-3 py-1.5 text-xs"}`}
+      className={`inline-flex max-w-full flex-wrap leading-none font-bold ${compact ? "text-xs sm:text-[13px]" : "text-sm"}`}
       /* The countdown changes every second; without this a screen reader
          would announce it endlessly. The label carries the meaning once. */
-      aria-label={`Flash sale, ends in ${flashCountdown(left)}`}
+      role="img"
+      aria-label={`Flash sale${off > 0 ? `, ${off}% off` : ""}, ends in ${flashCountdown(left)}`}
     >
-      <span aria-hidden>⚡</span>
-      <span aria-hidden>{compact ? "Flash" : "Flash sale"}</span>
-      <span aria-hidden className="font-mono tabular-nums opacity-90">
-        {compact ? flashCountdown(left) : `ends in ${flashCountdown(left)}`}
+      <span aria-hidden className={`bg-elfia-sale text-white ${compact ? "p-2" : "px-3 py-2.5"}`}>
+        {off > 0 ? `-${off}%` : "Sale"}
+      </span>
+      <span aria-hidden className={`bg-white font-semibold whitespace-nowrap text-elfia-deep tabular-nums ${compact ? "p-2" : "px-3 py-2.5"}`}>
+        {compact ? <>{flashCountdown(left)}<span className="max-[374px]:hidden"> left</span></> : `Flash sale ends in ${flashCountdown(left)}`}
       </span>
     </span>
   );
 }
 
-/* ---------- product tile ----------
-   4:5 lookbook frame, shade name large, SKU small, price in deep rose — the
-   shape v0.6.0 settled on, now with the heart and a softer card. */
+/* ---------- photos (v1.51.0) ---------- */
 
-export function ProductCard({ p, compact = false }: { p: Product; compact?: boolean }) {
-  const { series, shade } = splitName(p.name);
+const light = new Set<string>(LIGHT);
+
+/** v1.52.0 — a light copy made by Cloudflare the first time it is asked for, so
+    a photo added in the portal is light at once and nobody runs anything. Free
+    up to 5,000 a month (a photo at two widths is two); past that Cloudflare
+    sends the original. It needs Transformations switched on for the shop's
+    zone (dashboard: Images). While it is off the address answers 404 and
+    Photo shows the original. */
+const resized = (k: string, width: number) =>
+  `/cdn-cgi/image/width=${width},quality=80,fit=scale-down,format=auto,onerror=redirect${imageUrl(k)}`;
+
+/** A product photo. The portal's originals are about 900 KB each, so a light
+    one is asked for first: the copy shipped with the site where there is one
+    (scratch/make-photos.mjs), otherwise Cloudflare's. If that fails, the
+    original is shown. */
+export function Photo({ k, alt, sizes, className, eager = false, onLoad }: {
+  k: string; alt: string; sizes: string; className?: string; eager?: boolean; onLoad?: (img: HTMLImageElement) => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  /* Only the shop's own media can be resized; "/collection/…" is a plain file. */
+  const small = !failed && /^products\//.test(k);
+  const base = `/photos/${k.split("/").pop()?.replace(/\.\w+$/, "")}`;
+  const at = (width: 400 | 800) => (light.has(k) ? `${base}-${width}.webp` : resized(k, width));
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img key={small ? "light" : "original"} alt={alt} className={className} decoding="async"
+      loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined}
+      sizes={small ? sizes : undefined} srcSet={small ? `${at(400)} 400w, ${at(800)} 800w` : undefined}
+      src={small ? at(800) : imageUrl(k)} onError={small ? () => setFailed(true) : undefined}
+      onLoad={onLoad ? (e) => onLoad(e.currentTarget) : undefined} />
+  );
+}
+
+/* v1.51.0 — a phone has no cursor, so the photo at the middle of the screen
+   lights by itself as she scrolls. Only one is lit at a time. In a row of two
+   the left one goes first and the right one next, so every shade has a turn.
+   A photo must hold its place for a moment before it lights: a fast scroll
+   past twenty shades should not flash twenty times. Not with "reduce motion". */
+const spots = new Set<HTMLElement>();
+let lit: HTMLElement | null = null;
+let waiting: HTMLElement | null = null;
+let settle: ReturnType<typeof setTimeout> | undefined;
+let pickFrame = 0;
+
+const selfLit = () =>
+  window.matchMedia("(hover: none)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function shine(el: HTMLElement | null) {
+  clearTimeout(settle);
+  waiting = null;
+  if (lit && lit !== el) delete lit.dataset.lit;
+  lit = el;
+  if (el) el.dataset.lit = "";
+}
+
+function atMiddle(): HTMLElement | null {
+  const h = window.innerHeight, mid = h / 2;
+  const seen = [...spots].map((el) => ({ el, r: el.getBoundingClientRect() }))
+    .filter(({ r }) => r.top < h * 0.65 && r.bottom > h * 0.35 && r.left > -r.width / 2 && r.right < window.innerWidth + r.width / 2);
+  const gap = (r: DOMRect) => Math.abs((r.top + r.bottom) / 2 - mid);
+  const near = seen.reduce<(typeof seen)[number] | null>((a, b) => (a && gap(a.r) <= gap(b.r) ? a : b), null);
+  if (!near) return null;
+  const row = seen.filter(({ r }) => Math.abs(r.top - near.r.top) < 8).sort((a, b) => a.r.left - b.r.left);
+  const passed = Math.min(0.99, Math.max(0, (mid - near.r.top) / near.r.height));
+  return row[Math.floor(passed * row.length)]!.el;
+}
+
+function pick() {
+  cancelAnimationFrame(pickFrame);
+  pickFrame = requestAnimationFrame(() => {
+    if (!selfLit()) return;
+    const next = atMiddle();
+    if (next === lit) { clearTimeout(settle); waiting = null; return; }
+    if (next === waiting && next) return;
+    clearTimeout(settle);
+    waiting = next;
+    settle = setTimeout(() => {
+      /* Back to the middle of the photo, wherever a finger last left it. */
+      next?.querySelectorAll<HTMLElement>(".spot-pool, .spot-shade").forEach((l) => { l.style.transform = ""; });
+      shine(next);
+    }, 120);
+  });
+}
+
+function watch(el: HTMLElement) {
+  if (!spots.size) {
+    /* capture: the sideways rails scroll themselves, and that does not bubble */
+    document.addEventListener("scroll", pick, { passive: true, capture: true });
+    window.addEventListener("resize", pick);
+  }
+  spots.add(el);
+  pick();
+  return () => {
+    spots.delete(el);
+    if (lit === el) shine(null);
+    if (waiting === el) { clearTimeout(settle); waiting = null; }
+    if (!spots.size) {
+      document.removeEventListener("scroll", pick, { capture: true });
+      window.removeEventListener("resize", pick);
+    }
+  };
+}
+
+/** v1.53.0 — a photo newer than lib/looks.json is measured here, once it has
+    loaded. Same origin, so the canvas may be read; if a browser refuses, the
+    card shows the photo uncropped. */
+function measure(img: HTMLImageElement): Look | null {
+  try {
+    const c = document.createElement("canvas");
+    c.width = LOOK_WIDTH;
+    c.height = Math.round((LOOK_WIDTH * img.naturalHeight) / img.naturalWidth);
+    const pen = c.getContext("2d", { willReadFrequently: true })!;
+    pen.drawImage(img, 0, 0, c.width, c.height);
+    return lookOf(pen.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+  } catch { return null; }
+}
+
+/** The photo with a light that follows the cursor (styles: .spot in
+    globals.css). The owner asked for the spotlight, and for the ELFIA name to
+    appear on the wall behind the model with it: that wall is /tile-backdrop,
+    the picture the portal uploads, as it has been since v1.33.0.
+
+    A finger lights the photo where it touches; nothing is captured, so taps
+    and scrolling work as before. With "reduce motion" on, the light comes up
+    in the middle and stays there. The position is written straight to the
+    element: a React render per mouse move would stutter. */
+export function Spotlight({ k, alt, sizes, eager, dim = false, close = false, className = "" }: {
+  k: string | null; alt: string; sizes: string; eager?: boolean; dim?: boolean; className?: string;
+  /** v1.53.0 — a 3:4 card, in close on the scarf. Lit, the photo moves back to
+      its full frame, which is what makes room for the ELFIA name above her. */
+  close?: boolean;
+}) {
+  const [found, setFound] = useState<{ k: string; look: Look | null } | null>(null);
+  const known = k ? (LOOKS as Record<string, Look>)[k] : undefined;
+  const look = known ?? (found?.k === k ? found?.look : null) ?? null;
+  const box = useRef<HTMLDivElement | null>(null);
+  const frame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useEffect(() => (box.current ? watch(box.current) : undefined), [k]);
+  const move = (e: PointerEvent) => {
+    const { clientX, clientY } = e;
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      const el = box.current;
+      if (!el) return;
+      shine(el);
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const r = el.getBoundingClientRect();
+      for (const layer of el.querySelectorAll<HTMLElement>(".spot-pool, .spot-shade"))
+        layer.style.transform = `translate(${clientX - r.left}px, ${clientY - r.top}px)`;
+    });
+  };
+  const off = () => {
+    cancelAnimationFrame(frame.current);
+    /* On a phone the light stays until another photo reaches the middle. */
+    if (selfLit()) pick();
+    else if (lit === box.current) shine(null);
+  };
+  if (!k) {
+    return <div className={`flex items-center justify-center bg-elfia-blush ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.png" alt="" className="w-1/2 opacity-25" />
+    </div>;
+  }
+  return (
+    <div ref={box} className={`spot ${close && look ? "spot-close" : ""} ${className}`}
+      style={look ? { "--close": closeUp(look, ZOOMS[k]) } as CSSProperties : undefined}
+      onPointerEnter={move} onPointerDown={move} onPointerMove={move} onPointerLeave={off} onPointerCancel={off}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/api/v1/tile-backdrop" alt="" aria-hidden loading="lazy" decoding="async" className="spot-wall" />
+      <span className="spot-pool" />
+      <Photo k={k} alt={alt} sizes={sizes} eager={eager} className={`spot-photo ${dim ? "opacity-60" : ""}`}
+        onLoad={known ? undefined : (img) => setFound({ k, look: measure(img) })} />
+      <span className="spot-shade" />
+    </div>
+  );
+}
+
+/* ---------- product tile ----------
+   v1.53.0: the scarf fills a 3:4 card. The owner picked this from three drawn
+   with the real products, then asked for one standard background in place of
+   a colour per shade, so every card stands on ELFIA's linen and the scarf is
+   the only colour that changes. The bag on the photo buys it, so a customer
+   who knows her shade need not open a page first; it is a sibling of the
+   link, not inside it. */
+
+export function ProductCard({ p, compact = false, buy = true }: { p: Product; compact?: boolean; buy?: boolean }) {
+  const { shade } = splitName(p.name);
   const out = isSoldOut(p);
   const low = lowStock(p);
   /* v1.7.0 — the portal's discount, drawn as a struck price + SALE badge. */
@@ -245,72 +436,105 @@ export function ProductCard({ p, compact = false }: { p: Product; compact?: bool
   /* v1.41.0 — is a flash sale running on this card right now? Read once for
      the badge choice; FlashPill keeps its own second-by-second clock. */
   const flash = flashLeftMs(p) !== null;
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(""), 2500);
+    return () => clearTimeout(t);
+  }, [said]);
+  const add = () => {
+    /* Never past what is on the shelf: checkout would refuse the order. */
+    const have = readCart().find((l) => l.id === p.id)?.qty ?? 0;
+    if (have >= maxQty(p)) { setSaid(`All ${have} in cart`); return; }
+    addToCart(p.id, 1);
+    setSaid("Added");
+  };
+  const badge = "absolute bottom-3 left-3 px-2.5 py-1 text-xs font-semibold";
   return (
-    <Link href={`/p?id=${p.id}`} className="group block">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-elfia-veil ring-1 ring-elfia-line">
-        {/* v1.33.0 (CEO: "for this area also need to have the hover!") — the
-            same ELFIA backdrop the /catalog tiles use, on every product card
-            in the shop: home rails, the grid, collections, the wishlist.
-            One stable worker URL, so the picture is whatever the portal
-            uploaded (or the shipped one when nothing is). It is only ever
-            SEEN through a cut-out photo; an opaque photo covers it whole,
-            which is why it costs nothing to have here. Drawn only when
-            there is a photo — the "ELFIA" placeholder keeps its plain pad.
-            v1.35.0 — a WEB-VIEW effect only, by the CEO's call. v1.34 made
-            it always-on where no cursor exists (a phone cannot hover); he
-            looked at it and asked for the app view left plain. So there is
-            no `touch:` rule here on purpose: no cursor, no backdrop. */}
-        {p.image_key && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src="/api/v1/tile-backdrop" alt="" aria-hidden loading="lazy" decoding="async"
-            className="absolute inset-0 h-full w-full object-cover object-top opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+    <div className="group flex h-full flex-col">
+      <div className="relative">
+        <Link href={`/p?id=${p.id}`} aria-label={shade} className="block">
+          {/* sizes: the photo is drawn half as wide again as the card. */}
+          <Spotlight k={p.image_key} alt="" dim={out} close className="aspect-[3/4]"
+            sizes="(min-width: 1024px) 38vw, 75vw" />
+        </Link>
+        {/* v1.41.0 — the flash pill outranks the rest but NOT "Sold out":
+            nothing is more useful than knowing she cannot buy it, and two
+            badges on one photo is how a card stops being readable. A plain
+            sale needs no badge: the old price is struck beside the new. */}
+        {out ? <span className={`${badge} bg-white text-elfia-body`}>Sold out</span>
+          : flash ? <span className="pointer-events-none absolute right-16 bottom-3 left-3 flex"><FlashPill p={p} compact /></span>
+          : low ? <span className={`${badge} bg-elfia-deep text-white`}>{low} left</span>
+          : null}
+        {buy && !out && (
+          <button type="button" onClick={add} aria-label={`Add ${shade} to cart`}
+            className={`absolute right-2.5 bottom-2.5 flex h-11 min-w-11 items-center justify-center rounded-full text-[13px] font-semibold transition-colors ${
+              said ? "bg-elfia-deep px-4 text-white" : "bg-white/95 text-elfia-deep hover:bg-elfia-deep hover:text-white"}`}>
+            {said ? <><Icon name="check" size={16} className="mr-1.5 -ml-0.5" strokeWidth={2.2} />{said}</> : <BagPlus />}
+          </button>
         )}
-        {p.image_key ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          /* `relative` is load-bearing: the backdrop above is positioned, and
-             a positioned box paints over a static one whatever the source
-             order — without it the photo would sit UNDER its own backdrop. */
-          <img src={imageUrl(p.image_key)} alt={p.name} loading="lazy"
-            className={`relative h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.04] ${out ? "opacity-70" : ""}`} />
-        ) : (
-          <div className="flex h-full items-center justify-center text-2xl font-bold tracking-widest text-elfia-rose/40">ELFIA</div>
-        )}
-        <div className="absolute top-2.5 right-2.5"><WishHeart id={p.id} /></div>
-        {/* v1.41.0 — the flash pill outranks the plain Sale badge (it IS a
-            sale, said louder and with a clock), but NOT "Sold out": nothing
-            is more useful to a customer than knowing they cannot buy it, and
-            two badges in one corner is how a card stops being readable.
-            When the countdown reaches zero FlashPill renders nothing, and
-            this falls back to the gold Sale badge on its own. */}
-        {out ? (
-          <span className="absolute top-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold tracking-wider text-elfia-body uppercase">
-            Sold out
-          </span>
-        ) : flash ? (
-          <span className="absolute top-3 left-3"><FlashPill p={p} compact /></span>
-        ) : low ? (
-          <span className="absolute top-3 left-3 rounded-full bg-elfia-deep px-2.5 py-1 text-[10px] font-bold tracking-wider text-white uppercase">
-            {low} left
-          </span>
-        ) : was ? (
-          <span className="absolute top-3 left-3 rounded-full bg-elfia-gold px-2.5 py-1 text-[10px] font-bold tracking-wider text-white uppercase">
-            Sale
-          </span>
-        ) : null}
+        <span className="sr-only" role="status">{said && `${shade}: ${said}`}</span>
       </div>
-      <div className="mt-2.5">
-        {(p.sku ?? series) && (
-          <p className="text-[10px] font-medium tracking-[0.18em] text-elfia-muted uppercase">{p.sku ?? series}</p>
-        )}
-        <p className={`mt-1 line-clamp-2 leading-snug font-medium text-elfia-ink group-hover:text-elfia-deep ${compact ? "text-[13.5px]" : "text-[15px]"}`}>
-          {shade}
-        </p>
-        <p className="mt-1 text-sm font-bold text-elfia-deep">
-          {fmtRM(p.price_cents)}
-          {was && <s className="ml-1.5 text-xs font-normal text-elfia-muted">{fmtRM(was)}</s>}
-        </p>
+      <div className="mt-3 flex flex-1 items-start justify-between gap-1">
+        <Link href={`/p?id=${p.id}`} tabIndex={-1} className="block min-w-0">
+          <span className={`display block leading-tight text-elfia-ink group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4 ${compact ? "text-lg" : "text-xl"}`}>
+            {shade}
+          </span>
+          <span className="mt-0.5 block text-[13px] text-elfia-muted">{collectionLabel(p)}</span>
+          <span className="mt-1 block text-[15px] font-semibold text-elfia-deep">
+            {fmtRM(p.price_cents)}
+            {was && <s className="ml-1.5 text-[13px] font-normal text-elfia-muted">{fmtRM(was)}</s>}
+          </span>
+        </Link>
+        <WishHeart id={p.id} plain className="-mt-3 -mr-3 shrink-0" />
       </div>
-    </Link>
+      {buy && out && (
+        <Link href={`/p?id=${p.id}`} className="mt-1 inline-flex min-h-11 items-center self-start text-sm font-semibold text-elfia-deep underline underline-offset-4">
+          Tell me when it&apos;s back
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** The bag with a plus in it: "put this in my bag", without opening it. */
+const BagPlus = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 8h14l1 12.5H4zM8.5 8V7a3.5 3.5 0 0 1 7 0v1M12 11.5v5.5M9.25 14.25h5.5" />
+  </svg>
+);
+
+/* ---------- the facts a buyer looks for (v1.51.0) ----------
+   Delivery, payment and returns in one place, for the home, product and cart
+   pages. Every line repeats a term from /shipping or /refund, or a figure from
+   the shop's live settings. If a term changes there, change it here. */
+export function BuyingFacts({ config, className = "" }: { config: StoreConfig | null; className?: string }) {
+  const facts: { icon: IconName; title: string; note: string; href: string; link: string }[] = [
+    { icon: "truck", title: "Delivered across Malaysia",
+      note: `${config ? `${fmtRM(config.shipping_cents)}, or free from ${fmtRM(config.free_above_cents)}. ` : ""}Packed in 1–2 working days, then usually 2–5 working days by courier.`,
+      href: "/shipping", link: "Shipping" },
+    { icon: "shield", title: config?.gateway ? "Pay online or by bank transfer" : "Pay by bank transfer",
+      note: config?.gateway ? `${config.gateway_methods?.includes("duitnow_qr") ? "FPX, DuitNow QR or Boost PayFlex, on" : "FPX opens on"} Bayarcash's secure page, so ELFIA never sees your bank password.` : "Transfer after you order, then upload your receipt.",
+      href: "/terms", link: "Terms" },
+    { icon: "box", title: "Wrong or damaged item?",
+      note: "WhatsApp us a photo within 3 days of delivery. We replace it or refund it in full.",
+      href: "/refund", link: "Refunds" },
+  ];
+  return (
+    <ul className={`grid grid-cols-1 gap-x-10 gap-y-5 ${className}`}>
+      {facts.map((f) => (
+        <li key={f.href} className="flex gap-3">
+          <Icon name={f.icon} size={22} className="mt-0.5 shrink-0 text-elfia-rose" />
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold text-elfia-ink">{f.title}</span>
+            <span className="mt-0.5 block text-sm leading-relaxed text-elfia-body">
+              {f.note} <Link href={f.href} className="underline underline-offset-2 hover:text-elfia-deep">{f.link}</Link>
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -318,13 +542,13 @@ export function ProductCard({ p, compact = false }: { p: Product; compact?: bool
 
 export function SectionHeader({ title, href, hint }: { title: string; href?: string; hint?: string }) {
   return (
-    <div className="mb-3 flex items-end justify-between gap-3">
+    <div className="mb-5 flex items-end justify-between gap-3">
       <div>
-        <h2 className="text-[17px] font-bold text-elfia-ink sm:text-xl">{title}</h2>
-        {hint && <p className="mt-0.5 text-xs text-elfia-muted">{hint}</p>}
+        <h2 className="text-elfia-ink">{title}</h2>
+        {hint && <p className="mt-1.5 text-[15px] text-elfia-body">{hint}</p>}
       </div>
       {href && (
-        <Link href={href} className="flex shrink-0 items-center gap-0.5 text-xs font-semibold text-elfia-deep hover:text-elfia-deeper">
+        <Link href={href} className="flex min-h-11 shrink-0 items-center gap-0.5 text-sm font-semibold text-elfia-deep hover:underline">
           View all <Icon name="chevron" size={14} strokeWidth={2} />
         </Link>
       )}
@@ -357,13 +581,13 @@ export function EmptyState({ icon, title, note, cta }: {
 }) {
   return (
     <div className="rounded-2xl border border-elfia-line bg-white px-6 py-12 text-center">
-      <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-elfia-veil text-elfia-rose">
+      <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-elfia-mauve text-elfia-deep">
         <Icon name={icon} size={26} />
       </span>
       <p className="mt-4 font-semibold text-elfia-ink">{title}</p>
       <p className="mx-auto mt-1 max-w-xs text-sm text-elfia-muted">{note}</p>
       {cta && (
-        <Link href={cta.href} className="mt-5 inline-flex h-11 items-center justify-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white hover:bg-elfia-deeper">
+        <Link href={cta.href} className="mt-5 inline-flex h-11 items-center justify-center bg-elfia-deep px-6 text-sm font-semibold text-white hover:bg-elfia-deeper">
           {cta.label}
         </Link>
       )}
@@ -377,7 +601,7 @@ export function CardSkeleton({ n = 4 }: { n?: number }) {
     <>
       {Array.from({ length: n }).map((_, i) => (
         <div key={i} className="animate-pulse">
-          <div className="aspect-[4/5] rounded-2xl bg-elfia-blush/70" />
+          <div className="aspect-[3/4] bg-elfia-blush/70" />
           <div className="mt-3 h-3 w-1/3 rounded bg-elfia-blush/70" />
           <div className="mt-2 h-3.5 w-2/3 rounded bg-elfia-blush/70" />
         </div>
