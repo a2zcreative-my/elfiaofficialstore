@@ -118,7 +118,7 @@ body {
    clear it reads that. The fallback covers a notched iPhone for the instant
    before hydration, and is 0 on a desktop where the bar is not drawn. */
 @utility pb-tabbar {
-  padding-bottom: calc(var(--elfia-tabbar, 6rem) + 0.75rem);
+  padding-bottom: calc(var(--elfia-tabbar, 6rem) + var(--elfia-buybar, 0px) + 0.75rem);
 }
 /* Floating buttons (WhatsApp, back-to-top) ride just above the bar. */
 @utility bottom-tabbar {
