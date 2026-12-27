@@ -25,7 +25,8 @@ export default function Page() {
           cannot read it).
         </p>
         <p className="mt-2">
-          <strong>Why.</strong> To deliver your order, confirm payment,
+          <strong>Why.</strong> To deliver your order, confirm payment, email you
+          about that order if you gave an email,
           answer your messages, and keep the business records the law
           requires. We send you promotions <em>only</em> if you tick the
           consent box — it is optional, never pre-ticked, and you can
@@ -41,7 +42,8 @@ export default function Page() {
         </p>
         <p className="mt-2">
           <strong>Who sees it.</strong> Couriers (to deliver), our payment
-          provider (to process online payment), and the order-management
+          provider (to process online payment), our email service (to send
+          order updates), and the order-management
           system we use to run the shop. Your data is never sold and never
           used by anyone else for their own marketing.
         </p>
@@ -63,7 +65,8 @@ export default function Page() {
         </p>
         <p className="mt-2">
           <strong>Tujuan.</strong> Untuk menghantar pesanan anda, mengesahkan
-          pembayaran, menjawab mesej anda, dan menyimpan rekod perniagaan
+          pembayaran, menghantar emel tentang pesanan itu jika anda memberikan
+          emel, menjawab mesej anda, dan menyimpan rekod perniagaan
           yang dikehendaki undang-undang. Promosi dihantar <em>hanya</em>{" "}
           jika anda menanda kotak persetujuan — ia pilihan, tidak pernah
           ditanda awal, dan boleh ditarik balik bila-bila masa melalui
@@ -78,7 +81,8 @@ export default function Page() {
         </p>
         <p className="mt-2">
           <strong>Siapa yang melihatnya.</strong> Kurier (untuk penghantaran),
-          penyedia pembayaran kami (untuk pembayaran dalam talian), dan
+          penyedia pembayaran kami (untuk pembayaran dalam talian),
+          perkhidmatan emel kami (untuk menghantar kemas kini pesanan), dan
           sistem pengurusan pesanan yang kami gunakan untuk mengendalikan
           kedai. Data anda tidak pernah dijual dan tidak digunakan oleh
           pihak lain untuk pemasaran mereka sendiri.

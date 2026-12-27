@@ -37,6 +37,7 @@ import {
   looksLikeEmail, normaliseEmail, normalisePhone, sessionCookie, clearCookie, sweepAuth,
   timingSafeEqual, verifyPassword, type Customer,
 } from "./auth";
+import { orderMailReady, queueOrderMail, sendOrderMail } from "./order-mail";
 import {
   flushStockEvents, getState, pullConfigured, pushConfigured, recordStockEvents, setState, syncNow,
 } from "./portal";
@@ -80,6 +81,10 @@ export interface Env {
         BRIDGE_URL       the portal's inventory feed (GET; counts + prices)
         BRIDGE_PUSH_URL  where this store posts its sales (POST; deltas)
         BRIDGE_KEY       shared secret, equal to the portal's ELFIA_BRIDGE_KEY */
+  /** v1.61.0 — order emails (order-mail.ts). Both in wrangler.toml; without
+      either, no email is queued or sent. */
+  EMAIL?: { send(m: { from: { email: string; name: string }; to: string; subject: string; text: string; html: string }): Promise<unknown> };
+  MAIL_FROM?: string;
   BRIDGE_URL?: string;
   BRIDGE_PUSH_URL?: string;
   BRIDGE_KEY?: string;
@@ -281,7 +286,10 @@ async function settlePayment(env: Env, o: PayableOrder): Promise<{ status: strin
        WHERE id = ?1 AND status IN ('pending_payment', 'payment_review')`,
     ).bind(o.id).run();
     settled = upd.meta.changes > 0;
-    if (settled) await recordOrderEvent(env, o.id, "paid", "Paid online — confirmed with the bank");
+    if (settled) {
+      await recordOrderEvent(env, o.id, "paid", "Paid online — confirmed with the bank");
+      await queueOrderMail(env, o.id, "paid");
+    }
   }
 
   /* Read again: the order may have moved while Bayarcash was answering. */
@@ -441,6 +449,7 @@ async function releaseExpiredOrders(env: Env): Promise<number> {
       "cancel", o.order_number,
     );
     await recordOrderEvent(env, o.id, "cancelled", "Released — payment was not received in time. You are welcome to order again.");
+    await queueOrderMail(env, o.id, "cancelled");
   }
   return released;
 }
@@ -606,6 +615,7 @@ async function applyOrderAction(
        customer sees that the number changed rather than finding a different
        one than the one they were given. */
     await recordOrderEvent(env, o.id, o.status, `Tracking number updated - now ${t}`);
+    await queueOrderMail(env, o.id, "tracking", t);
     return json({
       ok: true, status: o.status, tracking_no: t,
       tracking_url: trackingUrl(c ?? o.tracking_courier, t),
@@ -669,6 +679,8 @@ async function applyOrderAction(
     cancel: "Order cancelled",
   };
   await recordOrderEvent(env, o.id, mv.to, only?.note ?? NOTES[action] ?? null);
+  const mail = ({ confirm_paid: "paid", ship: "shipped", cancel: "cancelled" } as const)[action as "ship"];
+  if (mail) await queueOrderMail(env, o.id, mail);
   /* The link comes back with the action, not only on the next feed poll:
      the portal offers to WhatsApp it to the customer the moment the parcel
      is marked shipped, and five minutes of "no link yet" is exactly when
@@ -696,6 +708,8 @@ export default {
       /* Release first: an expired order puts stock back, and that movement
          should be in the outbox before the push runs. */
       await releaseExpiredOrders(env);
+      /* Before the sync, which waits on another server. */
+      await sendOrderMail(env, { url: storeUrl(env), holdHours: intVar(env.ORDER_HOLD_HOURS, 12), track: trackingUrl });
       await sweepAuth(env);
       await syncNow(env);
       /* v1.2.0 — fold the last few minutes of visits into the day's
@@ -743,7 +757,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const probe = async (q: string): Promise<boolean> => {
         try { await env.DB.prepare(q).first(); return true; } catch { return false; }
       };
-      const [accounts, progress, syncReady, traffic, consent, portalProducts, saleSlides, framing, slideZoom, cutout, flashSale, payIntents] = await Promise.all([
+      const [accounts, progress, syncReady, traffic, consent, portalProducts, saleSlides, framing, slideZoom, cutout, flashSale, payIntents, orderMails] = await Promise.all([
         table("customers"), table("order_events"), table("stock_events"), table("traffic_hits"),
         probe("SELECT marketing_consent_at FROM customers LIMIT 1"),
         probe("SELECT portal_pending FROM products LIMIT 1"),
@@ -752,9 +766,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         probe("SELECT zoom FROM portal_slides LIMIT 1"),
         probe("SELECT cutout_key FROM portal_slides LIMIT 1"),
         probe("SELECT flash_until FROM products LIMIT 1"),
-        table("payment_intents"),
+        table("payment_intents"), table("order_emails"),
       ]);
-      const migrationsCurrent = accounts && progress && syncReady && traffic && consent && portalProducts && saleSlides && framing && slideZoom && cutout && flashSale && payIntents;
+      const migrationsCurrent = accounts && progress && syncReady && traffic && consent && portalProducts && saleSlides && framing && slideZoom && cutout && flashSale && payIntents && orderMails;
       const cfg = await storeConfig(env);
       return json({
         ok: db && migrationsCurrent, version: VERSION, db, r2,
@@ -774,11 +788,13 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
             ...(cutout ? [] : ["slide_cutout (0017 — the carousel cannot show a cut-out model)"]),
             ...(flashSale ? [] : ["flash_sale (0018 — the Flash Sale pill will not appear)"]),
             ...(payIntents ? [] : ["payment_intents (0019 — paying on an earlier payment page will not be credited)"]),
+            ...(orderMails ? [] : ["order_emails (0020 — customers get no order emails)"]),
           ],
         }),
         admin_key_configured: Boolean(env.ADMIN_KEY),
         bank_line_configured: !cfg.bank_line.startsWith("REPLACE"),
         gateway_configured: cfg.gateway,
+        order_emails_configured: orderMailReady(env),
         gateway_signature_configured: bayarcashSignatureConfigured(env),
         store_url: storeUrl(env),
         order_hold_hours: intVar(env.ORDER_HOLD_HOURS, 12),
@@ -1159,6 +1175,8 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const address = given.address;
       if (!name || !phone || !address) return err("invalid_input", "Name, phone and address are required", 400);
       if (!phoneLooksRight(phone)) return err("invalid_input", "That phone number looks incomplete", 400);
+      const email = str(body.customer?.email, 200);
+      if (email && !looksLikeEmail(email)) return err("invalid_input", "That email address does not look right. Correct it, or leave it empty.", 400);
 
       /* v1.0.0 — the two rules that stop an order costing the shop nothing to
          place. Neither can touch a customer who is actually buying. */
@@ -1248,7 +1266,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
                  datetime('now', ?14))`,
       ).bind(
         number, token, name, phone, phoneDigits, address,
-        str(body.customer?.email, 200), str(body.customer?.notes, 300),
+        email, str(body.customer?.notes, 300),
         JSON.stringify(items), subtotal, shipping, subtotal + shipping,
         signedIn?.id ?? null, `+${holdHours} hours`,
       ).run();
@@ -1269,7 +1287,10 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       }
 
       const created = await env.DB.prepare(`SELECT id FROM orders WHERE token = ?1`).bind(token).first<{ id: number }>();
-      if (created) await recordOrderEvent(env, created.id, "pending_payment", "Order placed");
+      if (created) {
+        await recordOrderEvent(env, created.id, "pending_payment", "Order placed");
+        await queueOrderMail(env, created.id, "placed");
+      }
 
       /* v0.8.0 — tell the portal these pieces left the shelf. Written to the
          outbox synchronously (so a crash between here and delivery loses

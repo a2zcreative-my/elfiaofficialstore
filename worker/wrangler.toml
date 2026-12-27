@@ -61,6 +61,12 @@ WHATSAPP_DIGITS = "60123834821"
 # ELFIA v1"). ".pdf" is added by the code. When v2 of the catalog ships,
 # change this line and deploy — the LINK above stays the same forever.
 CATALOG_FILENAME = "Catalog ELFIA v1"
+# v1.61.0 - the sender of every order email (worker/src/order-mail.ts). The
+# domain must be onboarded once: Cloudflare dashboard > Compute > Email Service
+# > Email Sending > Onboard Domain. Until then sends fail and are retried for a
+# day. Emailing customers needs the Workers Paid plan.
+# Empty this line to switch order emails off.
+MAIL_FROM = "orders@elfiaofficialstore.my"
 # v1.13.0 — these two are now the FALLBACK, not the setting.
 # The CEO owns delivery pricing in the portal (ELFIA tab -> Delivery
 # charges); it arrives on the bridge feed and is stored in sync_state, and
@@ -95,6 +101,9 @@ FREE_ABOVE_CENTS = "4500"      # free delivery from RM 45
 # now" button covers the rest by calling /bridge/sync-now directly.
 [triggers]
 crons = ["* * * * *"]
+
+[[send_email]]
+name = "EMAIL"
 
 [[d1_databases]]
 binding = "DB"

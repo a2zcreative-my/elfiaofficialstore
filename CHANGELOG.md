@@ -1,3 +1,16 @@
+## v1.61.0 (27-12-2026) — order updates by email
+
+The owner: "customer should be able to get notification of their order by email".
+A customer who gives an email at checkout now hears when the order is placed,
+paid, shipped (or its tracking number is corrected) and cancelled. Each email
+carries the items, the total and a link to the order.
+
+- Sent from orders@elfiaofficialstore.my through Cloudflare Email Sending,
+  within about a minute. A failed send is tried again for a day.
+- Email stays optional. A mistyped one is refused at checkout.
+- An email problem never stops or delays an order.
+- Needs, once: the domain onboarded under Email Sending in Cloudflare, and
+  migration 0020 (PUSH.bat applies it).
 ## v1.60.1 (27-12-2026) — a simpler Track order page
 
 The owner: "this one need to minimalist it". One phone box and one button, like
