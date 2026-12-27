@@ -1,3 +1,16 @@
+## v1.61.1 (27-12-2026) — orders are no longer listed on the device
+
+The owner, of the list on Track order: "it will expose the data or order of the
+customer am I right?" On a shared phone it did: whoever used that tab next could
+open an order and read a name, phone and home address. Signing out did not clear
+it either.
+
+- The list is gone and the shop no longer remembers order links. Links kept by
+  older versions are wiped the next time any page of the shop opens.
+- Signing out also clears a half-filled checkout, which holds an address.
+- The order page asks customers to keep their order number instead of
+  bookmarking the page.
+
 ## v1.61.0 (27-12-2026) — order updates by email
 
 The owner: "customer should be able to get notification of their order by email".

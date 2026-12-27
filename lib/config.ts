@@ -547,20 +547,15 @@ export const sortProducts = (list: Product[], key: SortKey): Product[] => {
    read the customer's name, phone and full address. Keeping tokens and a
    cleartext checkout draft in localStorage meant they survived for ever on
    the device — readable by any script on the origin, and still there for the
-   next person on a shared or shop-counter phone. Both now live in
-   sessionStorage (gone when the tab closes) and the remembered orders carry
-   an explicit expiry as well, so a token cannot outlive its usefulness.
+   next person on a shared or shop-counter phone. The draft
+   now lives in sessionStorage (gone when the tab closes); order tokens are not
+   kept at all since v1.61.1.
    Losing them costs a customer nothing: /track finds any order again from
    its number and the phone that placed it, and signed-in customers get their
    real history from the server. */
 
 const DRAFT_KEY = "elfia-checkout-draft";
 const RECENT_KEY = "elfia-recent-orders";
-/** How long a remembered order stays on this device. Long enough to cover
-    paying, checking back and the parcel arriving; short enough that a
-    borrowed phone does not keep somebody's address for ever. */
-const RECENT_TTL_MS = 30 * 24 * 3600 * 1000;
-
 /** sessionStorage, with localStorage swept once so anything written by an
     older version of the store does not linger for ever on a real customer's
     phone. Every access is guarded: private mode throws on both. */
@@ -594,39 +589,10 @@ export const clearDraft = (): void => {
   forgetLegacy(DRAFT_KEY);
 };
 
-export interface RecentOrder { order_number: string; token: string; at: string }
-
-const freshOrders = (v: unknown): RecentOrder[] => {
-  if (!Array.isArray(v)) return [];
-  const cutoff = Date.now() - RECENT_TTL_MS;
-  return (v as RecentOrder[])
-    .filter((o) => o?.token && o?.order_number)
-    .filter((o) => {
-      const t = Date.parse(o.at ?? "");
-      return !Number.isFinite(t) || t >= cutoff;   // undated (pre-v1.40.0) rows are kept
-    })
-    .slice(0, 10);
-};
-
-export const readRecent = (): RecentOrder[] => {
-  try {
-    const raw = store()?.getItem(RECENT_KEY);
-    if (raw) return freshOrders(JSON.parse(raw));
-    const legacy = window.localStorage.getItem(RECENT_KEY);
-    forgetLegacy(RECENT_KEY);   // never leave order tokens in persistent storage
-    const carried = legacy ? freshOrders(JSON.parse(legacy)) : [];
-    if (carried.length) { try { store()?.setItem(RECENT_KEY, JSON.stringify(carried)); } catch { /* private mode */ } }
-    return carried;
-  } catch { return []; }
-};
-export const rememberOrder = (order_number: string, token: string): void => {
-  try {
-    const next = [{ order_number, token, at: new Date().toISOString() },
-                  ...readRecent().filter((o) => o.token !== token)].slice(0, 10);
-    store()?.setItem(RECENT_KEY, JSON.stringify(next));
-  } catch { /* private mode */ }
-};
-/** Signing out must not leave the previous person's orders on the device. */
+/** v1.61.1 — order links are no longer remembered at all. The owner saw them
+    listed on /track: "it will expose the data or order of the customer".
+    Whoever used the tab next could open one and read a home address. This
+    clears the ones older versions left behind. */
 export const clearRemembered = (): void => {
   try { store()?.removeItem(RECENT_KEY); } catch { /* private mode */ }
   forgetLegacy(RECENT_KEY);

@@ -25,7 +25,7 @@ import { EMPTY_ADDRESS, addressBlank, checkAddress, formatAddress, parseAddress,
 import { useCallback, useEffect, useState } from "react";
 
 import {
-  btnClass, btnGhost, fmtRM, fmtWhen, inputClass, labelClass, waLink,
+  btnClass, btnGhost, clearDraft, fmtRM, fmtWhen, inputClass, labelClass, waLink,
   type Account, type AccountOrder, type StoreConfig,
 } from "@/lib/config";
 
@@ -160,6 +160,7 @@ export default function AccountPage() {
 
   const signOut = async () => {
     await fetch("/api/v1/auth/logout", { method: "POST" });
+    clearDraft(); // a half-filled checkout holds their name and address
     setMe(null); showAddress(null); setOrders([]); setOrdersLoaded(false);
   };
 
