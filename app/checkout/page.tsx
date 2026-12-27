@@ -33,6 +33,7 @@ export default function Checkout() {
   const [marketing, setMarketing] = useState(false);
   const [state, setState] = useState<"idle" | "sending">("idle");
   const [error, setError] = useState("");
+  const [openOrders, setOpenOrders] = useState(false);
   const [empty, setEmpty] = useState(false);
   const [me, setMe] = useState<Account | null>(null);
 
@@ -97,15 +98,16 @@ export default function Checkout() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim() || !form.phone.trim() || !form.address.trim()) return;
-    setState("sending"); setError("");
+    setState("sending"); setError(""); setOpenOrders(false);
     try {
       const r = await fetch("/api/v1/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ customer: { ...form, marketing }, items: readCart() }),
       });
-      const j = (await r.json()) as { token?: string; order_number?: string; error?: { message?: string } };
+      const j = (await r.json()) as { token?: string; order_number?: string; error?: { code?: string; message?: string } };
       if (!r.ok || !j.token) {
+        setOpenOrders(j.error?.code === "open_orders");
         setError(j.error?.message ?? "Could not place the order — please try again.");
         setState("idle");
         return;
@@ -196,7 +198,12 @@ export default function Checkout() {
             <button type="submit" className={`${btnClass} w-full`} disabled={state === "sending"}>
               {state === "sending" ? "Placing order…" : "Place order"}
             </button>
-            {error && <p className="text-sm font-medium text-red-700">{error}</p>}
+            {error && (
+              <p className="text-sm font-medium text-red-700">
+                {error}{" "}
+                {openOrders && <Link href="/track" className="underline underline-offset-2">Track order</Link>}
+              </p>
+            )}
             <p className="text-center text-[11px] text-elfia-muted">
               Your details are used to deliver this order — see our{" "}
               <Link href="/privacy" className="underline hover:text-elfia-deep">privacy policy</Link>{" "}

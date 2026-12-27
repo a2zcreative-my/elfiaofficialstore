@@ -10,9 +10,9 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <Policy title="Refund & cancellation policy" updated="26 December 2026">
+    <Policy title="Refund & cancellation policy" updated="27 December 2026">
       <Section title="Cancelling an order">
-        <p>If you have not paid, you do not need to do anything. The order may be cancelled after <HoldTime />, and you are not charged.</p>
+        <p>If you have not paid, you can cancel the order yourself on your order page. If you do nothing, it may be cancelled after <HoldTime />, and you are not charged.</p>
         <p>If you have paid, WhatsApp us within 24 hours of paying. If the order has not been shipped, we will cancel it and refund you in full.</p>
         <p>After 24 hours, please still ask. We will tell you whether the order can be cancelled, but we cannot promise it. Once an order has shipped, the return terms below apply.</p>
       </Section>

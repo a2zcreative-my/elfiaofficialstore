@@ -12,7 +12,8 @@ move forward; cancelling an unpaid order restocks automatically.
 The customer follows all of that on their own order page: a timestamped
 progress timeline, a courier tracking link once it ships, and — if they lose
 the link — **/track**, which finds it again from their order number and the
-phone they used. Each time you move an order forward, /admin hands you a
+phone they used. The phone alone shows status only. Until they pay, they can
+cancel the order there themselves, or send its items back to the cart. Each time you move an order forward, /admin hands you a
 WhatsApp message already written, with that link in it.
 
 ## Secrets — none of them live in this repo

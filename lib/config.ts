@@ -266,7 +266,7 @@ export interface OrderView {
   customer_name: string;
   phone: string;
   address: string;
-  items: { name: string; qty: number; price_cents: number }[];
+  items: { product_id?: number; name: string; qty: number; price_cents: number }[];
   subtotal_cents: number;
   shipping_cents: number;
   total_cents: number;
@@ -341,6 +341,31 @@ export const addToCart = (id: number, qty: number): void => {
   if (line) line.qty = Math.min(99, line.qty + qty);
   else cart.push({ id, qty: Math.min(99, qty) });
   writeCart(cart);
+};
+
+/** v1.54.0 — put a past order's pieces back in the cart, as far as the shop
+    still has them. Raises a line to the ordered quantity instead of adding to
+    it, so pressing twice does not double the order. Returns the names left
+    out, or null when the shop could not be asked. */
+export const refillCart = async (items: OrderView["items"]): Promise<string[] | null> => {
+  let products: Product[];
+  try {
+    const r = await fetch("/api/v1/products");
+    if (!r.ok) return null;
+    products = ((await r.json()) as { products: Product[] }).products;
+  } catch { return null; }
+  const cart = readCart();
+  const missing: string[] = [];
+  for (const it of items) {
+    const p = products.find((x) => x.id === it.product_id);
+    if (!p || isSoldOut(p)) { missing.push(it.name); continue; }
+    const qty = Math.min(it.qty, maxQty(p));
+    const line = cart.find((l) => l.id === p.id);
+    if (line) line.qty = Math.max(line.qty, qty);
+    else cart.push({ id: p.id, qty });
+  }
+  writeCart(cart);
+  return missing;
 };
 
 export const cartCount = (): number => readCart().reduce((n, l) => n + l.qty, 0);

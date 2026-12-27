@@ -132,6 +132,50 @@ try {
   ok("flagged once, still cancelled, stock untouched", (await row(o)).status === "cancelled"
     && count((await row(o)).admin_notes, "[PAID AFTER CANCEL]") === 1 && (await stock()) === before);
 
+  console.log("\nthe customer cancels their own order (v1.54.0)");
+  const mine = (o, p = "cancel", headers) => call(`/orders/${o.token}/${p}`, "POST", undefined, headers);
+  const codeOf = async (r) => (await r.json()).error?.code;
+  o = await order(); let s1 = await stock();
+  let r1 = await mine(o);
+  ok("an unpaid order is cancelled and restocked", r1.status === 200 && (await row(o)).status === "cancelled" && (await stock()) === s1 + 1);
+  ok("the portal is told the pieces came back", (await db.prepare("SELECT SUM(delta) AS d FROM stock_events WHERE order_number = ?").bind(o.order_number).first()).d === 0);
+  ok("updated_at moves, so the orders feed resends it", Boolean((await row(o)).updated_at));
+  r1 = await mine(o);
+  ok("cancelling twice restocks once", r1.status === 200 && (await stock()) === s1 + 1);
+  o = await order(); s1 = await stock();
+  await Promise.all([mine(o), mine(o), mine(o)]);
+  ok("three presses at once restock once", (await stock()) === s1 + 1);
+  o = await order(); a = await pay(o); settleAtBank(a); s1 = await stock();
+  ok("money that just landed wins over the cancel", (await codeOf(await mine(o))) === "already_paid" && (await row(o)).status === "paid" && (await stock()) === s1);
+  o = await order(); a = await pay(o);
+  ok("an opened but unpaid bank page does not block it", (await mine(o)).status === 200);
+  o = await order(); a = await pay(o); intents.delete(a);
+  ok("no answer from the bank: not cancelled", (await codeOf(await mine(o))) === "payment_unsure" && (await row(o)).status === "pending_payment");
+  o = await order(); await db.prepare("UPDATE orders SET status = 'payment_review' WHERE token = ?").bind(o.token).run();
+  ok("a receipt already sent: not cancelled", (await codeOf(await mine(o))) === "receipt_sent" && (await row(o)).status === "payment_review");
+  o = await order();
+  ok("another website cannot cancel it", (await mine(o, "cancel", { Origin: "https://evil.test" })).status === 403 && (await row(o)).status === "pending_payment");
+  ok("an unknown order is not found", (await mine({ token: "f".repeat(32) })).status === 404);
+
+  console.log("\nphone number alone (v1.54.0)");
+  const from = (p, body, ip) => call(p, "POST", body, { "CF-Connecting-IP": ip });
+  const ph = (await row(o)).phone;
+  let seen = "";
+  for (const [i, p] of [ph, `6${ph}`, `+60 ${ph.slice(1, 3)}-${ph.slice(3)}`].entries()) {
+    const t = await (await from("/orders/by-phone", { phone: p }, `10.1.0.${i}`)).text(); seen += t;
+    ok(`${p}: finds the order`, JSON.parse(t).orders?.length === 1, t);
+  }
+  ok("only status, total and month are given", Object.keys(JSON.parse(await (await from("/orders/by-phone", { phone: ph }, "10.1.0.9")).text()).orders[0]).sort().join() === "month,status,total_cents"
+    && !seen.includes(o.token) && !seen.includes(o.order_number));
+  ok("another number finds nothing", (await (await from("/orders/by-phone", { phone: "0199999999" }, "10.1.0.8")).json()).orders.length === 0);
+  let last; for (let i = 0; i < 9; i++) last = await from("/orders/by-phone", { phone: `01988888${10 + i}` }, "10.1.0.7");
+  ok("the ninth try in fifteen minutes is refused", last.status === 429);
+  const look = (num, ip) => from("/orders/lookup", { order_number: num, phone: ph }, ip);
+  ok("order number and phone still open it", (await (await look(o.order_number, "10.2.0.1")).json()).token === o.token);
+  for (let i = 0; i < 5; i++) last = await look(`ELF-010100-${i}`, `10.2.1.${i}`);
+  ok("five wrong order numbers are plain misses", last.status === 404);
+  ok("then that phone is closed, from any address", (await look(o.order_number, "10.2.2.1")).status === 429);
+
   console.log("\ncancel and payment at the same moment, 40 times");
   let paidN = 0, cancelledN = 0, wrong = [];
   for (let i = 0; i < 40; i++) {

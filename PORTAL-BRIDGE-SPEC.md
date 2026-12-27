@@ -200,7 +200,8 @@ Rules:
   use even after the portal changes a price later.
 - Statuses: `pending_payment`, `payment_review`, `paid`, `shipped`,
   `completed`, `cancelled`. A `cancelled` order's pieces have already come
-  back through feed B — do not add them again.
+  back through feed B — do not add them again. Since v1.54.0 the customer can
+  cancel their own unpaid order; it arrives here like any other change.
 - The customer's private order-page token is deliberately not included.
 - **`marketing_consent`** (v1.3.0): `1` when the buyer ticked the PDPA
   marketing box at checkout, else `0` (absent on a pre-0012 store).
