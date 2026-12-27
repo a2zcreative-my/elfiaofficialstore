@@ -11,6 +11,11 @@ carries the items, the total and a link to the order.
 - An email problem never stops or delays an order.
 - Needs, once: the domain onboarded under Email Sending in Cloudflare, and
   migration 0020 (PUSH.bat applies it).
+## v1.60.1 (27-12-2026) — a simpler Track order page
+
+The owner: "this one need to minimalist it". One phone box and one button, like
+the login page. Orders from this device are plain rows on top, and the order
+number box opens from a link. What each search shows is unchanged.
 
 ## v1.60.0 (27-12-2026) — a simpler login page
 
