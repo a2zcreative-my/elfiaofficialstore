@@ -1,3 +1,20 @@
+## v1.55.0 (27-12-2026) — an unpaid order can be corrected from the portal
+
+The owner wants to see the website orders in the portal, adjust the postage
+together with an edit, and cancel a dummy order.
+
+- **Edit.** The portal can change the postage, name, phone and address of an
+  unpaid order. The shop works out the new total, and the customer's order page
+  shows it. Items stay as they are: cancel and order again.
+- **Postage is locked** once a receipt is sent or an online payment page has
+  been opened, since that page still charges the old total. Pay checks the
+  total again, so nobody is sent to pay an old one.
+- **Cancel from the portal** asks the bank first, as the customer's own cancel
+  does. A paid order is still never cancelled; the owner chose to keep that.
+
+No database change. Publish the shop before the portal.
+`worker/src/index.ts`, `PORTAL-BRIDGE-SPEC.md`.
+
 ## v1.54.2 (27-12-2026) — a new flash sale tag
 
 The owner found the red "FLASH" pill unattractive and picked a two-part tag
