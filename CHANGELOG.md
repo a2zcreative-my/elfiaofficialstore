@@ -1,3 +1,9 @@
+## v1.60.1 (27-12-2026) — a simpler Track order page
+
+The owner: "this one need to minimalist it". One phone box and one button, like
+the login page. Orders from this device are plain rows on top, and the order
+number box opens from a link. What each search shows is unchanged.
+
 ## v1.60.0 (27-12-2026) — a simpler login page
 
 The owner: "make it minimalist and nice for them to login". One heading, email,

@@ -16,6 +16,9 @@
  * v1.54.0 — the order number is optional. A phone number alone shows how the
  * orders are doing and nothing more: it is not a secret, and an order page
  * carries a home address and a Cancel button. Opening one still takes both.
+ *
+ * v1.60.1 — the owner: "this one need to minimalist it". One box and one
+ * button, like the login page. The order number box opens from a link.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -39,6 +42,7 @@ export default function Track() {
   const [found, setFound] = useState<PhoneOrder[] | null>(null);
   const [config, setConfig] = useState<StoreConfig | null>(null);
   const [recent, setRecent] = useState<RecentOrder[]>([]);
+  const [withNumber, setWithNumber] = useState(false);
   /* v1.44.0 — skeleton until the first fetch lands. The only thing this page
      fetches decides whether "Still stuck?" offers WhatsApp or a plain
      sentence; until it answers, that line is a block rather than the wrong
@@ -89,61 +93,63 @@ export default function Track() {
   const showWa = Boolean(digits) && digits !== "60000000000" && digits.replace(/\D/g, "").length >= 9;
 
   return (
-    <main className="px-4 py-6 sm:px-6 sm:py-14">
-      <div className="mx-auto w-full max-w-md">
-        <div className="text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-elfia-veil text-elfia-deep">
-            <Icon name="clock-history" size={22} />
-          </span>
-          <h1 className="mt-3 text-2xl font-bold text-elfia-ink sm:text-3xl">Track my order</h1>
-          <p className="mx-auto mt-1.5 text-sm text-elfia-muted">
-            Enter the phone number you used at checkout to see your order status.
-          </p>
-        </div>
+    <main className="px-5 py-10 sm:px-6 sm:py-16">
+      <div className="mx-auto w-full max-w-sm">
+        <h1 className="text-center text-3xl font-bold text-elfia-ink">Track my order</h1>
+        <p className="mt-2 text-center text-sm text-elfia-body">
+          {recent.length > 0 ? "Open an order below, or find one by phone number." : "Enter the phone number you used at checkout."}
+        </p>
 
         {/* Orders placed on THIS device — no sign-in, no lookup. The commonest
             case is a customer who simply refreshed and lost the tab. */}
         {recent.length > 0 && (
-          <div className="mt-6 rounded-2xl border border-elfia-line bg-white p-5">
-            <p className="text-sm font-semibold text-elfia-ink">Orders from this device</p>
-            <div className="mt-2 space-y-1">
+          <section className="mt-8">
+            <p className={labelClass}>Orders from this device</p>
+            <ul className="divide-y divide-elfia-line border-y border-elfia-line">
               {recent.map((o) => (
-                <Link key={o.token} href={`/order?t=${o.token}`}
-                  className="flex items-center justify-between rounded-xl px-2 py-2.5 text-sm hover:bg-elfia-cream">
-                  <span className="font-semibold text-elfia-deep">{o.order_number}</span>
-                  <span className="flex items-center gap-1.5 text-xs text-elfia-muted">
-                    {fmtWhen(o.at)} <Icon name="chevron" size={13} />
-                  </span>
-                </Link>
+                <li key={o.token}>
+                  <Link href={`/order?t=${o.token}`} className="flex items-center justify-between gap-3 py-3.5 text-sm hover:text-elfia-deep">
+                    <span className="font-semibold text-elfia-deep">{o.order_number}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-elfia-muted">
+                      {fmtWhen(o.at)} <Icon name="chevron" size={13} />
+                    </span>
+                  </Link>
+                </li>
               ))}
-            </div>
-          </div>
+            </ul>
+          </section>
         )}
 
-        <form onSubmit={submit} className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
+        <form onSubmit={submit} className="mt-8 space-y-4">
           <label className="block">
             <span className={labelClass}>Phone / WhatsApp number</span>
             <input className={inputClass} value={form.phone} placeholder="012 345 6789"
-              maxLength={40} required autoFocus inputMode="tel" autoComplete="tel"
+              maxLength={40} required inputMode="tel" autoComplete="tel"
               onChange={(e) => { setFound(null); setForm((f) => ({ ...f, phone: e.target.value })); }} />
           </label>
-          <label className="mt-4 block">
-            <span className={labelClass}>Order number (optional)</span>
-            <input className={`${inputClass} font-mono tracking-wide uppercase`} value={form.order_number}
-              placeholder="ELF-200826-6" maxLength={40}
-              onChange={(e) => setForm((f) => ({ ...f, order_number: e.target.value }))} />
-            <span className="mt-1.5 block text-xs text-elfia-muted">Add it to open, pay for, change or cancel the order.</span>
-          </label>
-          <button type="submit" className={`${btnClass} mt-5 w-full`} disabled={state === "searching"}>
+          {withNumber ? (
+            <label className="block">
+              <span className={labelClass}>Order number</span>
+              <input className={`${inputClass} font-mono tracking-wide uppercase`} value={form.order_number}
+                placeholder="ELF-200826-6" maxLength={40} autoFocus autoComplete="off"
+                onChange={(e) => setForm((f) => ({ ...f, order_number: e.target.value }))} />
+            </label>
+          ) : (
+            <button type="button" onClick={() => setWithNumber(true)}
+              className="py-1 text-left text-sm font-semibold text-elfia-deep underline underline-offset-4">
+              Pay, change or cancel with your order number
+            </button>
+          )}
+          {error && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}
+          <button type="submit" className={`${btnClass} w-full`} disabled={state === "searching"}>
             {state === "searching" ? "Looking…" : "Find my order"}
           </button>
-          {error && <p role="alert" className="mt-3 text-sm font-medium text-red-700">{error}</p>}
         </form>
 
         {found && (
-          <section role="status" className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
-            <p className="text-sm font-semibold text-elfia-ink">Orders with this number</p>
-            <ul className="mt-2 divide-y divide-elfia-line">
+          <section role="status" className="mt-8">
+            <p className={labelClass}>Orders with this phone number</p>
+            <ul className="divide-y divide-elfia-line border-y border-elfia-line">
               {found.map((o, i) => (
                 <li key={i} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                   <span>
@@ -154,7 +160,7 @@ export default function Track() {
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-xs leading-relaxed text-elfia-muted">
+            <p className="mt-3 text-xs leading-relaxed text-elfia-muted">
               To protect your address, opening an order also needs its order number.
               {showWa && (
                 <>
@@ -170,24 +176,21 @@ export default function Track() {
           </section>
         )}
 
-        {!configLoaded && <Skel className="mx-auto mt-5 h-3 w-64 max-w-full" />}
-        {configLoaded && <p className="mt-5 text-center text-xs text-elfia-muted">
-          Still stuck?{" "}
-          {showWa ? (
-            <a className="font-semibold text-elfia-deep underline" rel="noopener noreferrer" target="_blank"
-              href={waLink(digits, "Hi ELFIA! I cannot find my order — ")}>
-              WhatsApp us
-            </a>
-          ) : (
-            <>Message us and we will find it for you.</>
-          )}{" "}
-          or <Link href="/shop" className="underline hover:text-elfia-deep">keep shopping</Link>.
-        </p>}
-        <p className="mt-2 text-center text-xs text-elfia-muted">
-          Ordering often?{" "}
-          <Link href="/account" className="underline hover:text-elfia-deep">Create an account</Link>{" "}
-          and every order stays in one place.
-        </p>
+        <div className="mt-8 border-t border-elfia-line pt-6 text-center text-xs text-elfia-muted">
+          {!configLoaded ? <Skel className="mx-auto h-3 w-40" /> : (
+            <p>
+              Need help?{" "}
+              {showWa ? (
+                <a className="font-semibold text-elfia-deep underline underline-offset-4" rel="noopener noreferrer" target="_blank"
+                  href={waLink(digits, "Hi ELFIA! I cannot find my order — ")}>
+                  WhatsApp us
+                </a>
+              ) : (
+                <>Message us and we will find it for you.</>
+              )}
+            </p>
+          )}
+        </div>
       </div>
     </main>
   );
