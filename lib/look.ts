@@ -35,6 +35,14 @@ export function lookOf(px: ArrayLike<number>, w: number, h: number): Look | null
   return { x: round((head / w) * 0.65 + 0.175), top: round(top / w), tall: round(h / w) };
 }
 
+/** v1.54.1 — photos that need more room than the usual close-up, by photo so
+    that a new upload starts from the standard crop again. Mocha: at 1.5 the
+    card's foot cut through her hand and the shawl's hem. Below about 1.21 the
+    photo no longer reaches the foot of the card. */
+export const ZOOMS: Record<string, number> = {
+  "products/18-1787808353189.png": 1.21,
+};
+
 /** The transform that brings the photo in close on a 3:4 card. The photo is
     pinned to the card's foot; percentages are of its own width and height. */
 export function closeUp({ x, top, tall }: Look, zoom = 1.5, headroom = 0.09): string {

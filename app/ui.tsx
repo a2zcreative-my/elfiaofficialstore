@@ -21,7 +21,7 @@ import {
 } from "@/lib/config";
 import LIGHT from "@/lib/photos.json";
 import LOOKS from "@/lib/looks.json";
-import { LOOK_WIDTH, closeUp, lookOf, type Look } from "@/lib/look";
+import { LOOK_WIDTH, ZOOMS, closeUp, lookOf, type Look } from "@/lib/look";
 
 /* ---------- icons ----------
    One 24px stroke set, so nothing on the storefront looks borrowed. */
@@ -403,7 +403,7 @@ export function Spotlight({ k, alt, sizes, eager, dim = false, close = false, cl
   }
   return (
     <div ref={box} className={`spot ${close && look ? "spot-close" : ""} ${className}`}
-      style={look ? { "--close": closeUp(look) } as CSSProperties : undefined}
+      style={look ? { "--close": closeUp(look, ZOOMS[k]) } as CSSProperties : undefined}
       onPointerEnter={move} onPointerDown={move} onPointerMove={move} onPointerLeave={off} onPointerCancel={off}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/api/v1/tile-backdrop" alt="" aria-hidden loading="lazy" decoding="async" className="spot-wall" />

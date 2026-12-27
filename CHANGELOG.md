@@ -1,3 +1,9 @@
+## v1.54.1 (27-12-2026) — the Mocha card is no longer cut off
+
+The owner: "cut off not properly". The close-up on the Mocha card cut through
+the model's hand and the shawl's hem. That one card now shows more of the
+photo; the others are unchanged. `lib/look.ts`, `app/ui.tsx`.
+
 ## v1.54.0 (27-12-2026) — customers can cancel, change and find an order
 
 The owner: a customer who changes their mind could not get back to the order,
