@@ -25,7 +25,8 @@ export default function Page() {
           cannot read it).
         </p>
         <p className="mt-2">
-          <strong>Why.</strong> To deliver your order, confirm payment,
+          <strong>Why.</strong> To deliver your order, confirm payment, email you
+          about that order if you gave an email,
           answer your messages, and keep the business records the law
           requires. We send you promotions <em>only</em> if you tick the
           consent box — it is optional, never pre-ticked, and you can
@@ -41,7 +42,8 @@ export default function Page() {
         </p>
         <p className="mt-2">
           <strong>Who sees it.</strong> Couriers (to deliver), our payment
-          provider (to process online payment), and the order-management
+          provider (to process online payment), our email service (to send
+          order updates), and the order-management
           system we use to run the shop. Your data is never sold and never
           used by anyone else for their own marketing.
         </p>

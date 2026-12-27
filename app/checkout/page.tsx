@@ -202,7 +202,7 @@ export default function Checkout() {
             </label>
             <AddressFields value={parts} onChange={changeAddress} errors={addrErrors} oldText={addressBlank(parts) ? oldText : null} />
             <label className="block">
-              <span className={labelClass}>Email (optional)</span>
+              <span className={labelClass}>Email (optional, for order updates and your order link)</span>
               <input className={inputClass} value={form.email} onChange={set("email")} type="email" maxLength={200} autoComplete="email" />
             </label>
             <label className="block">
