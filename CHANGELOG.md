@@ -1,3 +1,22 @@
+## v1.57.0 (27-12-2026) — pay by DuitNow QR or Boost PayFlex
+
+The owner saw more channels in the Bayarcash package than the shop offers. The
+order page now has DuitNow QR and Boost PayFlex as choices of their own beside
+FPX and bank transfer (Bayarcash channels 6 and 8). They use the same keys,
+callback and settlement as FPX. No database change. The QR part was first
+written as 1.50.0 and never published.
+
+**Before publishing:** both channels must be switched on for the ELFIA portal
+at Bayarcash. Until then, pressing one only shows "please choose another way to
+pay".
+
+- One channel per payment, as Bayarcash's guide asks, so each is its own row.
+- The request key sent to Bayarcash now names the method, so switching within a
+  minute never reopens the other method's page.
+- A refused payment is recorded with its likely cause (channel not active).
+- `payment_method` stays `fpx` for every online payment: the portal reads it as
+  "paid through the gateway". The order's history now says "Paid online".
+
 ## v1.56.0 (27-12-2026) — an address that can be delivered to
 
 The owner: each line must be filled in correctly so a parcel is not sent to the
@@ -143,7 +162,7 @@ Only `Photo` in `app/ui.tsx` changed: nothing in `worker/`, and no payments.
 The owner asked for the shop to look like the ELFIA brand, a spotlight that
 follows the cursor on product photos with the ELFIA name behind the model, and
 an easier way to buy. They chose the "Catalogue" look from three previews.
-(1.50.0 is taken by the DuitNow QR change, which is not published yet.)
+(1.50.0 was the DuitNow QR change, published later as part of 1.57.0.)
 
 - **Look.** The logo's oxblood, the printed catalogue's linen, mauve and circle
   behind each model, satin from its cover, and lettering close to the logo's.

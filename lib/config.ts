@@ -198,6 +198,7 @@ export interface StoreConfig {
   shipping_cents: number;
   free_above_cents: number;
   gateway: boolean; // Stage B: true once the Bayarcash secrets are configured
+  gateway_methods?: string[]; // v1.57.0: the online methods this Worker can raise
   /** v1.0.0 — hours an unpaid order holds its stock before it is released. */
   hold_hours?: number;
 }

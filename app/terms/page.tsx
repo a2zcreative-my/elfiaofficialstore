@@ -20,7 +20,7 @@ export default function Page() {
         <p>We photograph our products carefully, but colours can look slightly different from one screen to another.</p>
       </Section>
       <Section title="Orders and payment">
-        <p>You can pay by online banking (FPX) through our payment provider, Bayarcash, when it is offered on your order page, or by bank transfer. We never see or store your banking login.</p>
+        <p>You can pay by online banking (FPX), DuitNow QR or Boost PayFlex through our payment provider, Bayarcash, when they are offered on your order page, or by bank transfer. Boost PayFlex is a pay-later service from Boost, under its own terms. We never see or store your banking login.</p>
         <p>Placing an order reserves the items for you. If we do not receive payment within <HoldTime />, the order may be cancelled and the items released.</p>
         <p>Online payments are confirmed automatically. For a bank transfer, upload your receipt on the order page and we confirm it by hand, usually within a few hours.</p>
         <p>If we cannot supply something you have paid for, we will tell you, and you can choose a replacement item, wait for new stock, or have a full refund for it.</p>
