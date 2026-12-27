@@ -8,9 +8,13 @@
     step with no recorded time is drawn as still to come, never given a
     made-up one.
 
-    v1.4.0 — the CEO's payment screen: an order summary, then the payment
-    methods as a chosen list rather than a wall of instructions. The list only
-    ever offers what the shop can actually take:
+    v1.58.0 — one job at a time ("make it minimalist and suitable for Web and
+    Mobile, friendly, and a guideline for customer"). The heading says what to
+    do now, the total appears once, and the chosen payment method opens its own
+    three steps. Web: paying on the left, the order on the right. Phone: one
+    column, with Pay always at the bottom of the screen.
+
+    The payment list only ever offers what the shop can actually take:
       · FPX online banking — appears when the Worker reports gateway:true,
         i.e. the Bayarcash secrets are set. One tap creates the payment.
       · DuitNow QR and Boost PayFlex — the same, each when the Worker lists
@@ -21,22 +25,29 @@
 import { AddressFields, focusFirstError } from "./../address-fields";
 import { EMPTY_ADDRESS, checkAddress, parseAddress, type AddressErrors, type AddressParts } from "@/lib/address";
 import { currentBrowser, escapeHatch, type InAppBrowser } from "@/lib/in-app-browser";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import Link from "next/link";
 
-import { accountDigits, btnClass, btnGhost, fmtRM, fmtWhen, refillCart, rememberOrder, type OrderEvent, type OrderView } from "@/lib/config";
+import { accountDigits, btnClass, btnGhost, cardClass, fmtRM, fmtWhen, refillCart, rememberOrder, type OrderEvent, type OrderView } from "@/lib/config";
 
-import { Icon, Skel, SkelText, StatusPill } from "./../ui";
+import { Icon, Skel, SkelText } from "./../ui";
 
 type OnlineMethod = "fpx" | "duitnow_qr" | "boost_payflex";
-/** The online ways beside FPX. The keys are the Worker's (CHANNELS in bayarcash.ts). */
-const MORE_METHODS: { id: OnlineMethod; title: string; badge: string; note: string }[] = [
-  { id: "duitnow_qr", title: "DuitNow QR", badge: "Instant",
-    note: "Scan with your banking app or e-wallet — secured by Bayarcash. On this phone? Save the QR image, then open it from the scanner in your app." },
-  { id: "boost_payflex", title: "Boost PayFlex", badge: "Pay later",
-    note: "Buy now, pay later with your Boost account — secured by Bayarcash. Boost decides whether you qualify, and its own terms apply." },
+/** The online ways to pay and, for each, what the customer does. The keys are
+    the Worker's (CHANNELS in bayarcash.ts). `phone` replaces the steps on a
+    small screen, where nobody can scan the code they are looking at. */
+const BACK = "Return to this page. We confirm it by itself.";
+const ONLINE: { id: OnlineMethod; title: string; hint?: string; steps: string[]; phone?: string[]; note?: string }[] = [
+  { id: "fpx", title: "Online banking (FPX)",
+    steps: ["Press Pay and choose your bank.", "Log in and approve the payment.", BACK] },
+  { id: "duitnow_qr", title: "DuitNow QR", hint: "bank app or e-wallet",
+    steps: ["Press Pay to open the QR code.", "Scan it with your bank app or e-wallet.", BACK],
+    phone: ["Press Pay, then save or screenshot the QR code.", "In your bank app or e-wallet, open the scanner and pick that picture.", BACK] },
+  { id: "boost_payflex", title: "Boost PayFlex", hint: "pay later",
+    steps: ["Press Pay to open Boost PayFlex.", "Follow Boost's steps to approve it.", BACK],
+    note: "Boost decides whether you qualify, and its own terms apply." },
 ];
 
 /** v1.4.0 (security audit C10) — a link is rendered only if it is really an
@@ -60,188 +71,131 @@ function timeLeft(iso: string | null | undefined): string {
   return `${h} hour${h === 1 ? "" : "s"}${m ? ` ${m} minute${m === 1 ? "" : "s"}` : ""}`;
 }
 
-const STEPS = ["pending_payment", "payment_review", "paid", "shipped", "completed"] as const;
-const STEP_LABEL: Record<string, string> = {
-  pending_payment: "Order placed",
-  payment_review: "Receipt received — checking",
-  paid: "Payment confirmed",
-  shipped: "Shipped",
-  completed: "Delivered",
-  cancelled: "Cancelled",
-};
-/** What the customer should expect next, per step. */
-const STEP_HINT: Record<string, string> = {
-  pending_payment: "Pay below and we start packing.",
-  payment_review: "We check receipts by hand, usually within a few hours.",
-  paid: "We are packing your order.",
-  shipped: "On its way to you.",
-  completed: "We hope you love it.",
-};
-
-/** The progress display. Steps the order has actually reached carry the time
-    they happened; the rest are drawn soft and empty. */
-function Progress({ order }: { order: OrderView }) {
-  const events: OrderEvent[] = order.events ?? [];
-  const firstAt = (status: string): OrderEvent | undefined => events.find((e) => e.status === status);
-  const stepIndex = STEPS.indexOf(order.status as (typeof STEPS)[number]);
-  /* payment_review is skipped entirely when someone pays online, so a paid
-     order should not show it half-lit as though something is outstanding. */
-  const shown = STEPS.filter((s) => s !== "payment_review" || firstAt(s) || order.status === "payment_review");
-  const doneCount = shown.filter((s) => STEPS.indexOf(s) <= stepIndex).length;
-  const pct = shown.length > 1 ? ((doneCount - 1) / (shown.length - 1)) * 100 : 0;
-
+/** The four stages a customer cares about, and the order status that starts each. */
+const STAGES = ["Payment", "Packing", "Shipped", "Delivered"];
+const STAGE_OF: Record<string, number> = { pending_payment: 0, payment_review: 0, paid: 1, shipped: 2, completed: 3 };
+function Stages({ status }: { status: string }) {
+  const at = STAGE_OF[status] ?? 0;
   return (
-    <div className="rounded-2xl border border-elfia-line bg-white p-5">
-      <div className="mb-5 h-1.5 w-full overflow-hidden rounded-full bg-elfia-blush">
-        <div className="h-full rounded-full bg-elfia-deep transition-all duration-700"
-          style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
-      </div>
-      <ol className="space-y-4">
-        {shown.map((s, n) => {
-          const idx = STEPS.indexOf(s);
-          const reached = idx <= stepIndex;
-          const current = idx === stepIndex;
-          const ev = firstAt(s);
-          return (
-            <li key={s} className="flex gap-3">
-              {/* Numbered by position in what is SHOWN, not by index in the
-                  full list — a paid order that skipped "receipt received"
-                  must not count 1, 2, 4. */}
-              <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                reached ? "bg-elfia-deep text-white" : "bg-elfia-blush text-elfia-muted"}`}>
-                {idx < stepIndex ? <Icon name="check" size={12} strokeWidth={3} /> : n + 1}
-              </span>
-              <div className="min-w-0">
-                <p className={`text-sm ${current ? "font-bold text-elfia-deep" : reached ? "font-semibold text-elfia-ink" : "text-elfia-muted"}`}>
-                  {STEP_LABEL[s]}
-                </p>
-                {ev && (
-                  <p className="text-xs text-elfia-muted">
-                    {fmtWhen(ev.created_at)}
-                    {/* the note only earns its place when it says something the
-                        label does not */}
-                    {ev.note && ev.note !== STEP_LABEL[s] ? ` · ${ev.note}` : ""}
-                  </p>
-                )}
-                {current && <p className="mt-0.5 text-xs text-elfia-muted">{STEP_HINT[s]}</p>}
-                {s === "shipped" && reached && order.tracking_no && (
-                  <p className="mt-1 text-xs">
-                    <span className="font-mono font-semibold text-elfia-body">{order.tracking_no}</span>
-                    {order.tracking_courier && <span className="text-elfia-muted"> · {order.tracking_courier}</span>}
-                    {httpsOnly(order.tracking_url) && (
-                      <>
-                        {" "}
-                        <a href={httpsOnly(order.tracking_url)!} target="_blank" rel="noopener noreferrer"
-                          className="font-semibold text-elfia-deep underline">track parcel</a>
-                      </>
-                    )}
-                  </p>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+    <ol className="mt-5 flex gap-1.5" aria-label="Order progress">
+      {STAGES.map((label, i) => (
+        <li key={label} aria-current={i === at ? "step" : undefined}
+          className={`flex-1 border-t-[3px] pt-1.5 text-xs ${i <= at ? "border-elfia-deep" : "border-elfia-blush"} ${
+            i === at ? "font-semibold text-elfia-deep" : i < at ? "text-elfia-body" : "text-elfia-muted"}`}>
+          {label}{i < at && <span className="sr-only"> (done)</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** When each step happened, from the order's own history. Never a made-up time. */
+const HISTORY_LABEL: Record<string, string> = {
+  pending_payment: "Order placed", payment_review: "Receipt received", paid: "Payment confirmed",
+  shipped: "Shipped", completed: "Delivered",
+};
+function History({ events }: { events: OrderEvent[] }) {
+  const seen = events.filter((e, i) => HISTORY_LABEL[e.status] && events.findIndex((x) => x.status === e.status) === i);
+  if (seen.length === 0) return null;
+  return (
+    <div className={`${cardClass} p-5`}>
+      <h2 className="text-sm font-semibold text-elfia-ink">Order history</h2>
+      <ul className="mt-2 space-y-2 text-sm">
+        {seen.map((e) => (
+          <li key={e.status} className="flex justify-between gap-3">
+            <span className="min-w-0 text-elfia-body">
+              {HISTORY_LABEL[e.status]}
+              {/* the note only earns its place when it says something the label does not */}
+              {e.note && e.note !== HISTORY_LABEL[e.status] && <span className="block text-xs text-elfia-muted">{e.note}</span>}
+            </span>
+            <span className="shrink-0 text-xs leading-5 text-elfia-muted">{fmtWhen(e.created_at)}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-/** One row in the payment-method list. */
-function MethodRow({ id, checked, onSelect, title, note, badge, children }: {
-  id: string; checked: boolean; onSelect: () => void; title: string; note: string;
-  badge?: string; children?: React.ReactNode;
+/** The numbered guide inside the chosen payment method. */
+function Guide({ steps, className = "" }: { steps: string[]; className?: string }) {
+  return (
+    <ol className={`list-decimal space-y-1 pl-4 text-sm leading-relaxed text-elfia-body marker:text-elfia-muted ${className}`}>
+      {steps.map((t) => <li key={t}>{t}</li>)}
+    </ol>
+  );
+}
+
+/** One row in the payment-method list: a name, and its guide once chosen. */
+function MethodRow({ id, checked, onSelect, title, hint, children }: {
+  id: string; checked: boolean; onSelect: () => void; title: string; hint?: string; children: React.ReactNode;
 }) {
   return (
-    <div className={`rounded-2xl border transition-colors ${checked ? "border-elfia-rose bg-elfia-veil/50" : "border-elfia-line bg-white"}`}>
-      <label className="flex cursor-pointer items-start gap-3 p-4">
+    <div className="border-t border-elfia-line first-of-type:border-t-0">
+      <label className="flex min-h-12 cursor-pointer items-center gap-3 py-2.5">
         <input type="radio" name="pay-method" value={id} checked={checked} onChange={onSelect}
-          className="mt-0.5 h-4 w-4 shrink-0 accent-elfia-deep" />
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-elfia-ink">{title}</span>
-            {badge && (
-              <span className="rounded-full bg-elfia-deep/10 px-2 py-0.5 text-[10px] font-bold tracking-wide text-elfia-deep uppercase">
-                {badge}
-              </span>
-            )}
-          </span>
-          <span className="mt-0.5 block text-xs leading-relaxed text-elfia-muted">{note}</span>
+          className="h-4 w-4 shrink-0 accent-elfia-deep" />
+        <span className={`text-sm text-elfia-ink ${checked ? "font-semibold" : ""}`}>
+          {title}{hint && <span className="font-normal text-elfia-muted"> · {hint}</span>}
         </span>
       </label>
-      {checked && children && <div className="border-t border-elfia-line/70 p-4 pt-3.5">{children}</div>}
+      {checked && <div className="pb-4 pl-7">{children}</div>}
     </div>
   );
 }
 
-/** v1.44.0 — the order page's own shape while the order is on its way:
-    the same <main> and max-w-xl column, the header with its status pill,
-    the summary card, two payment-method rows, the progress card, the items
-    and the address. Used both as the Suspense fallback and while the fetch
-    runs, so the customer sees one shape from first paint to real page. */
+/** The phone's Pay bar. It reports its own height, which grows with a message,
+    so the footer and the floating buttons stay clear of it. */
+function PayBar({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current, root = document.documentElement.style;
+    if (!el) return;
+    const tell = () => root.setProperty("--elfia-buybar", `${el.offsetHeight}px`);
+    tell();
+    const seen = new ResizeObserver(tell);
+    seen.observe(el);
+    return () => { seen.disconnect(); root.removeProperty("--elfia-buybar"); };
+  }, []);
+  return (
+    <div ref={ref} className="above-tabbar fixed inset-x-0 z-30 border-t border-elfia-line bg-white px-4 py-2.5 lg:hidden">
+      <div className="mx-auto max-w-xl">{children}</div>
+    </div>
+  );
+}
+
+const COLUMNS = "mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-6";
+const textLink = "text-sm font-semibold text-elfia-deep underline underline-offset-4 disabled:opacity-50";
+
+/** v1.44.0 — the order page's own shape while the order is on its way: the
+    heading, the four stages, the payment list and the order beside it. Used
+    both as the Suspense fallback and while the fetch runs, so the customer
+    sees one shape from first paint to real page. */
 function OrderSkeleton() {
   return (
     <main className="px-4 py-5 sm:px-6 sm:py-10" aria-busy="true">
-      <div className="mx-auto w-full max-w-xl">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <Skel className="h-2.5 w-12" />
-            <Skel className="mt-1.5 h-7 w-40" />
-            <Skel className="mt-2 h-3 w-32" />
-          </div>
-          <div className="pt-6"><Skel className="h-6 w-24 rounded-full" /></div>
+      <div className="mx-auto w-full max-w-xl lg:max-w-5xl">
+        <Skel className="h-8 w-56" />
+        <Skel className="mt-2.5 h-3.5 w-64 max-w-full" />
+        <div className="mt-5 flex gap-1.5">
+          {STAGES.map((s) => (
+            <div key={s} className="flex-1"><Skel className="h-[3px] w-full" /><Skel className="mt-2 h-3 w-14" /></div>
+          ))}
         </div>
-
-        <section className="mt-5">
-          <div className="rounded-2xl border border-elfia-line bg-white p-5">
-            <Skel className="h-3.5 w-28" />
-            <div className="mt-3 space-y-1.5">
-              <div className="flex justify-between"><Skel className="h-3.5 w-32" /><Skel className="h-3.5 w-16" /></div>
-              <div className="flex justify-between"><Skel className="h-3.5 w-20" /><Skel className="h-3.5 w-12" /></div>
-            </div>
-            <div className="mt-3 flex items-center justify-between border-t border-elfia-line pt-3">
-              <Skel className="h-4 w-24" /><Skel className="h-6 w-28" />
-            </div>
-          </div>
-          <Skel className="mt-5 mb-2.5 h-3.5 w-32" />
-          <div className="space-y-2.5">
-            {[0, 1].map((i) => (
-              <div key={i} className="flex items-start gap-3 rounded-2xl border border-elfia-line bg-white p-4">
-                <Skel className="mt-0.5 h-4 w-4 shrink-0 rounded-full" />
-                <div className="min-w-0 flex-1">
-                  <Skel className="h-3.5 w-40" />
-                  <SkelText lines={2} className="mt-2" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <div className="mt-5 rounded-2xl border border-elfia-line bg-white p-5">
-          <Skel className="mb-5 h-1.5 w-full rounded-full" />
-          <div className="space-y-4">
+        <div className={COLUMNS}>
+          <div className={`${cardClass} p-5`}>
+            <Skel className="h-4 w-48" />
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="flex gap-3">
-                <Skel className="mt-0.5 h-6 w-6 shrink-0 rounded-full" />
-                <div className="min-w-0 flex-1">
-                  <Skel className="h-3.5 w-36" />
-                  <Skel className="mt-1.5 h-3 w-24" />
-                </div>
+              <div key={i} className="mt-5 flex items-center gap-3">
+                <Skel className="h-4 w-4 shrink-0 rounded-full" /><Skel className="h-3.5 w-40" />
               </div>
             ))}
           </div>
-        </div>
-
-        <div className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
-          <Skel className="mb-3 h-3.5 w-12" />
-          <div className="flex justify-between py-1"><Skel className="h-3.5 w-48 max-w-[70%]" /><Skel className="h-3.5 w-14" /></div>
-          <div className="flex justify-between py-1"><Skel className="h-3.5 w-36 max-w-[60%]" /><Skel className="h-3.5 w-14" /></div>
-          <div className="mt-2 flex justify-between border-t border-elfia-line pt-2"><Skel className="h-3.5 w-16" /><Skel className="h-3.5 w-12" /></div>
-          <div className="mt-2 flex justify-between"><Skel className="h-4 w-12" /><Skel className="h-4 w-20" /></div>
-        </div>
-
-        <div className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
-          <Skel className="h-3.5 w-28" />
-          <SkelText lines={2} className="mt-2.5" />
+          <div className={`${cardClass} p-5`}>
+            <Skel className="h-4 w-24" />
+            <div className="mt-4 flex justify-between"><Skel className="h-3.5 w-36" /><Skel className="h-3.5 w-14" /></div>
+            <div className="mt-3 flex justify-between"><Skel className="h-5 w-14" /><Skel className="h-5 w-20" /></div>
+            <SkelText lines={2} className="mt-6" />
+          </div>
         </div>
       </div>
     </main>
@@ -260,7 +214,6 @@ function OrderInner() {
   const [method, setMethod] = useState<OnlineMethod | "transfer" | null>(null);
   const [copied, setCopied] = useState(false);
 
-
   const load = useCallback(async () => {
     if (!token) { setOrder("missing"); return; }
     const r = await fetch(`/api/v1/orders/${encodeURIComponent(token)}`);
@@ -277,10 +230,11 @@ function OrderInner() {
   }, [order, token]);
 
   /* Pre-select the method the shop would rather have: FPX confirms itself in
-     seconds, a transfer needs a human to read a receipt. */
+     seconds, a transfer needs a human to read a receipt. Once a receipt is in,
+     stay on the transfer: a big Pay button would invite paying twice. */
   useEffect(() => {
     if (order && order !== "missing" && method === null) {
-      setMethod(order.config.gateway ? "fpx" : "transfer");
+      setMethod(order.config.gateway && order.status !== "payment_review" ? "fpx" : "transfer");
     }
   }, [order, method]);
 
@@ -527,7 +481,9 @@ function OrderInner() {
     );
   }
 
-  /* One Pay button, shared by every online method.
+  /* One Pay button for every online method: in the payment card on the web, in
+     the bar at the bottom of the screen on a phone. Whatever it has to say is
+     beside it, so it is never off-screen.
      v1.14.0 — Pay is UNAVAILABLE while a payment might
       already have been made. Two cases:
         checking — the poll is still running, and a tap here
@@ -543,74 +499,103 @@ function OrderInner() {
       the escape hatch if something really has gone wrong. */
   const payNow = (via: OnlineMethod) => (
     <>
-      <button type="button" onClick={() => void payOnline(via)}
-        disabled={paying || checking || outcome === "slow"}
-        className="inline-flex h-12 w-full items-center justify-center rounded-full bg-elfia-deep px-6 text-sm font-semibold text-white hover:bg-elfia-deeper disabled:opacity-50">
-        {checking ? "Confirming your last payment…"
-          : outcome === "slow" ? "Payment already received — confirming"
-          : paying ? "Opening secure payment…"
-          : outcome === "declined" ? `Try again — pay ${fmtRM(order.total_cents)}`
-          : `Pay ${fmtRM(order.total_cents)} now`}
-      </button>
       {payUrl && !paying && !checking && outcome !== "slow" && (
-        <div className="mt-2.5 rounded-xl bg-elfia-veil px-3 py-2.5 text-xs leading-relaxed text-elfia-deep">
+        <div className="mb-2.5 bg-elfia-veil px-3 py-2.5 text-xs leading-relaxed text-elfia-deep">
           <p className="font-medium">Payment page didn&apos;t open? Open it here. If you have already paid, don&apos;t pay again.</p>
           <a href={payUrl} className="mt-1 inline-block py-1.5 text-sm font-semibold underline underline-offset-2">Open payment page</a>
         </div>
       )}
       {payMsg && (
-        <p className="mt-2.5 rounded-xl bg-elfia-veil px-3 py-2 text-xs leading-relaxed font-medium text-elfia-deep">
-          {payMsg}
-        </p>
+        <p role="status" className="mb-2.5 bg-elfia-veil px-3 py-2 text-xs leading-relaxed font-medium text-elfia-deep">{payMsg}</p>
       )}
-      <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-elfia-muted">
-        <Icon name="shield" size={13} className="text-elfia-rose" />
-        You leave for Bayarcash&apos;s secure page and come straight back here.
-      </p>
+      <button type="button" onClick={() => void payOnline(via)}
+        disabled={paying || checking || outcome === "slow"} className={`${btnClass} w-full`}>
+        {checking ? "Confirming your last payment…"
+          : outcome === "slow" ? "Payment already received — confirming"
+          : paying ? "Opening secure payment…"
+          : outcome === "declined" ? `Try again — pay ${fmtRM(order.total_cents)}`
+          : `Pay ${fmtRM(order.total_cents)}`}
+      </button>
     </>
   );
 
   const cancelled = order.status === "cancelled";
   const awaitingPayment = order.status === "pending_payment" || order.status === "payment_review";
+  const waUrl = (text: string) => `https://wa.me/${order.config.whatsapp_digits}?text=${encodeURIComponent(text)}`;
   const waText = encodeURIComponent(`Hi ELFIA! My order ${order.order_number} — `);
-  const subtotal = order.subtotal_cents;
+  const pieces = order.items.reduce((n, i) => n + i.qty, 0);
+  const left = timeLeft(order.expires_at);
+  const online = ONLINE.filter((m) => order.config.gateway && (m.id === "fpx" || order.config.gateway_methods?.includes(m.id)));
+  const chosen = online.find((m) => m.id === method);
+
+  /* What to do now, in one line and one sentence. */
+  const [title, lead]: [string, React.ReactNode] =
+    cancelled ? ["This order was cancelled", "You can order the same items again, or WhatsApp us if you did not expect this."]
+    : order.status === "completed" ? ["Delivered", "We hope you love it."]
+    : order.status === "shipped" ? ["Your order is on its way", "Follow the parcel with the tracking number below."]
+    : order.status === "paid" ? ["We're packing your order", "Payment confirmed, thank you. You'll get a tracking number on WhatsApp."]
+    : outcome === "checking" ? ["Confirming your payment", null]
+    : outcome === "slow" ? ["We're verifying your payment", null]
+    : order.status === "payment_review" ? ["We're checking your receipt", "We check by hand, usually within a few hours. There is nothing more to do."]
+    : ["Pay for your order",
+      /* The hold is real: the cron cancels the order and puts the stock back,
+         so the customer is told plainly. */
+      !order.expires_at ? "Choose how to pay and we start packing."
+        : left ? <>Pay within <span className="font-semibold text-elfia-ink">{left}</span> (by {fmtWhen(order.expires_at)}) to keep your pieces.</>
+        : "This order is past its payment window and may be released at any moment. Pay now, or WhatsApp us and we will hold it."];
+
+  const changeNote = changeMsg && (
+    <p role="status" className="mt-3 bg-elfia-veil px-3 py-2.5 text-xs leading-relaxed font-medium text-elfia-deep">
+      {changeMsg}{" "}
+      {cancelled && <Link href="/cart" className="underline underline-offset-2">Go to cart</Link>}
+    </p>
+  );
+
+  /* Drawn once per screen size: beside the payment on the web, folded above it
+     on a phone. */
+  const items = (
+    <>
+      {order.items.map((it, i) => (
+        <div key={i} className="flex justify-between gap-3 py-1 text-sm">
+          <span className="min-w-0 text-elfia-body">{it.name} × {it.qty}</span>
+          <span className="shrink-0 tabular-nums">{fmtRM(it.price_cents * it.qty)}</span>
+        </div>
+      ))}
+      <div className="flex justify-between py-1 text-sm">
+        <span className="text-elfia-body">Delivery</span>
+        <span className="tabular-nums">{order.shipping_cents === 0 ? "FREE" : fmtRM(order.shipping_cents)}</span>
+      </div>
+    </>
+  );
 
   return (
     <main className="px-4 py-5 sm:px-6 sm:py-10">
-      <div className="mx-auto w-full max-w-xl">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold tracking-widest text-elfia-muted uppercase">Order</p>
-            <h1 className="text-2xl font-bold text-elfia-deep">{order.order_number}</h1>
-            <p className="mt-0.5 text-xs text-elfia-muted">Placed {fmtWhen(order.created_at)}</p>
-          </div>
-          <div className="pt-6"><StatusPill status={order.status} /></div>
-        </div>
+      <div className="mx-auto w-full max-w-xl lg:max-w-5xl">
+        <h1 className="text-2xl font-bold text-elfia-deep sm:text-3xl">{title}</h1>
+        {lead && <p className="mt-1.5 text-sm leading-relaxed text-elfia-body">{lead}</p>}
+        <p className="mt-1 text-xs text-elfia-muted">{order.order_number} · placed {fmtWhen(order.created_at)}</p>
+        {!cancelled && <Stages status={order.status} />}
 
-        {(order.status === "paid" || order.status === "shipped" || order.status === "completed") && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-            <Icon name="check" size={18} className="mt-0.5 shrink-0 text-emerald-700" strokeWidth={2.4} />
-            <div>
-              <p className="text-sm font-semibold text-emerald-900">Payment confirmed — thank you!</p>
-              <p className="mt-1 text-xs text-emerald-800">
-                {order.status === "completed" ? "Delivered. We hope you love it."
-                  : order.status === "shipped" ? `On its way${order.tracking_no ? ` — tracking ${order.tracking_no}` : ""}.`
-                  : "We're packing your order now. You'll get a tracking number on WhatsApp."}
-              </p>
-            </div>
-          </div>
-        )}
+        <div className={COLUMNS}>
+          {/* ---- the one thing to do now ---- */}
+          <div className="min-w-0 space-y-4">
+            {cancelled && (
+              <div className={`${cardClass} p-5`}>
+              <button type="button" className={`${btnClass} w-full`} disabled={busy}
+                onClick={() => { setBusy(true); setChangeMsg(""); void orderAgain(order.items).finally(() => setBusy(false)); }}>
+                {busy ? "Filling your cart…" : "Order again"}
+              </button>
+                {changeNote}
+              </div>
+            )}
 
-        {/* ---- payment ---- */}
-        {awaitingPayment && !cancelled && (
-          <section className="mt-5">
             {/* ---- coming back from the bank (v1.14.0) ----
-                One of three, never nothing. The old build showed a thin grey
-                line while polling and then said nothing at all, so a failed
-                payment and a successful one looked identical. */}
-
+                One of three, never nothing: a failed payment and a successful
+                one must never look identical. */}
+            {awaitingPayment && (
+              <>
             {outcome === "checking" && (
-              <div className="mb-4 flex items-start gap-3 rounded-2xl border border-elfia-line bg-white p-4">
+              <div className="flex items-start gap-3 rounded-2xl border border-elfia-line bg-white p-4">
                 {/* v1.44.0 — a pulsing dot, not a spinner: the same beat as
                     every skeleton on the shop, so "still working" looks the
                     same everywhere. */}
@@ -631,7 +616,7 @@ function OrderInner() {
                 thing this screen must NOT do is offer to take the money
                 again. */}
             {outcome === "slow" && (
-              <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
                 <p className="flex items-center gap-2 text-sm font-semibold text-amber-900">
                   <Icon name="clock" size={16} className="shrink-0" />
                   Your bank confirmed the payment — we&apos;re still verifying it
@@ -658,7 +643,7 @@ function OrderInner() {
                 this is not styled as an error — but it must be UNAMBIGUOUS,
                 and it must say the words "you have not been charged". */}
             {outcome === "declined" && (
-              <div className="mb-4 rounded-2xl border border-elfia-line bg-white p-4">
+              <div className="rounded-2xl border border-elfia-line bg-white p-4">
                 <p className="text-sm font-semibold text-elfia-ink">That payment didn&apos;t go through</p>
                 <p className="mt-1.5 text-xs leading-relaxed text-elfia-body">
                   <span className="font-semibold text-elfia-ink">You have not been charged.</span> The payment was
@@ -675,51 +660,31 @@ function OrderInner() {
               </div>
             )}
 
-            {/* order summary — the CEO's payment screen leads with the money */}
-            <div className="rounded-2xl border border-elfia-line bg-white p-5">
-              <p className="text-sm font-semibold text-elfia-ink">Order summary</p>
-              <div className="mt-3 space-y-1.5 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-elfia-body">Subtotal ({order.items.reduce((n, i) => n + i.qty, 0)} items)</span>
-                  <span className="font-medium tabular-nums">{fmtRM(subtotal)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-elfia-body">Shipping fee</span>
-                  <span className="font-medium tabular-nums">
-                    {order.shipping_cents === 0 ? <span className="text-emerald-700">FREE</span> : fmtRM(order.shipping_cents)}
-                  </span>
-                </div>
-              </div>
-              <div className="mt-3 flex items-center justify-between border-t border-elfia-line pt-3">
-                <span className="text-sm font-bold text-elfia-ink">Total amount</span>
-                <span className="text-xl font-bold text-elfia-deep tabular-nums">{fmtRM(order.total_cents)}</span>
-              </div>
+              </>
+            )}
 
-              {/* The hold is real: the cron cancels the order and puts the
-                  stock back. Saying so plainly is fairer than a silent
-                  cancellation, and it is what stops an order sitting unpaid
-                  for a week. */}
-              {order.expires_at && (
-                <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-relaxed font-medium text-amber-900">
-                  <Icon name="clock" size={14} className="mt-px shrink-0" />
-                  {/* One span, not loose text: bare text nodes inside a flex
-                      container each become their own flex item and stack into
-                      columns. */}
-                  <span>
-                    {timeLeft(order.expires_at)
-                      ? <>Please pay within <span className="font-bold">{timeLeft(order.expires_at)}</span> (by {fmtWhen(order.expires_at)}). After that we release these pieces for someone else — you can always order again.</>
-                      : <>This order is past its payment window and may be released at any moment. Pay now, or WhatsApp us and we will hold it.</>}
-                  </span>
-                </p>
-              )}
-            </div>
+            {awaitingPayment && (
+              <>
+                <details className={`${cardClass} group lg:hidden`}>
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 [&::-webkit-details-marker]:hidden">
+                    <span className="flex items-center gap-1.5 text-sm text-elfia-body">
+                      {pieces} {pieces === 1 ? "item" : "items"}
+                      <Icon name="chevron" size={14} strokeWidth={2} className="rotate-90 text-elfia-muted transition-transform group-open:-rotate-90" />
+                    </span>
+                    <span className="text-lg font-bold text-elfia-deep tabular-nums">{fmtRM(order.total_cents)}</span>
+                  </summary>
+                  <div className="border-t border-elfia-line px-5 py-3">{items}</div>
+                </details>
 
-            <p className="mt-5 mb-2.5 text-sm font-semibold text-elfia-ink">Payment method</p>
-            <div className="space-y-2.5">
-              {order.config.gateway && (
-                <MethodRow id="fpx" checked={method === "fpx"} onSelect={() => choose("fpx")}
-                  title="Online banking (FPX)" badge="Instant"
-                  note="Maybank2u, CIMB Clicks, Bank Islam, RHB and the rest — secured by Bayarcash. Your order confirms itself the moment the bank replies.">
+                <section className={`${cardClass} p-5`}>
+                  <h2 className="mb-1.5 text-base font-semibold text-elfia-ink">
+                    {outcome === "checking" || outcome === "slow" ? "Only if your payment didn't go through"
+                      : order.status === "payment_review" ? "Send a new receipt, or pay another way" : "How would you like to pay?"}
+                  </h2>
+                  {online.map((m) => (
+                    <MethodRow key={m.id} id={m.id} title={m.title} hint={m.hint} checked={method === m.id} onSelect={() => choose(m.id)}>
+                      {m.id === "fpx" && (
+                        <>
                   {/* v1.42.0 — the warning that saves the customer two
                       minutes and a failed login. Malaysian banks refuse to
                       run inside an app's embedded browser: Maybank2u answers
@@ -742,32 +707,27 @@ function OrderInner() {
                       </p>
                     </div>
                   )}
-                  {payNow("fpx")}
-                </MethodRow>
-              )}
+                        </>
+                      )}
+                      <Guide steps={m.steps} className={m.phone ? "hidden lg:block" : ""} />
+                      {m.phone && <Guide steps={m.phone} className="lg:hidden" />}
+                      {m.note && <p className="mt-2 text-xs leading-relaxed text-elfia-muted">{m.note}</p>}
+                    </MethodRow>
+                  ))}
 
-              {/* v1.57.0 — a row each, and only what the Worker says it can
-                  raise: an older Worker would open the FPX page instead. No
-                  in-app warning: nobody logs in to a bank on these pages. */}
-              {order.config.gateway && MORE_METHODS.filter((m) => order.config.gateway_methods?.includes(m.id)).map((m) => (
-                <MethodRow key={m.id} id={m.id} checked={method === m.id} onSelect={() => choose(m.id)}
-                  title={m.title} badge={m.badge} note={m.note}>
-                  {payNow(m.id)}
-                </MethodRow>
-              ))}
-
-              <MethodRow id="transfer" checked={method === "transfer"} onSelect={() => choose("transfer")}
-                title="Bank transfer" note="Transfer manually, then upload the receipt. We confirm by hand — usually within a few hours.">
-                <p className="text-xs text-elfia-body">
-                  Transfer <span className="font-bold text-elfia-deep">{fmtRM(order.total_cents)}</span> to:
-                </p>
+                  <MethodRow id="transfer" title="Bank transfer" hint="send a receipt" checked={method === "transfer"} onSelect={() => choose("transfer")}>
+                    <Guide steps={[
+                      `Transfer ${fmtRM(order.total_cents)} to the account below.`,
+                      `Use ${order.order_number} as the payment reference.`,
+                      "Upload your receipt. We confirm by hand, usually within a few hours.",
+                    ]} />
                 {/* v1.12.3 — the line is read in full, but Copy hands over
                     the ACCOUNT NUMBER alone. Since the bank name was added
                     the line is a sentence, and a sentence pasted into a
                     banking app's account field is refused. accountDigits()
                     falls back to null on a line with no plausible number,
                     and then Copy behaves as it always did. */}
-                <div className="mt-1.5 flex items-center gap-2 rounded-xl bg-elfia-cream px-3 py-2.5">
+                <div className="mt-3 flex items-center gap-2 bg-elfia-cream px-3 py-2.5">
                   <span className="min-w-0 flex-1 font-mono text-sm font-semibold break-words text-elfia-ink">{order.config.bank_line}</span>
                   <button type="button"
                     onClick={() => {
@@ -778,83 +738,76 @@ function OrderInner() {
                     {copied ? "Copied" : accountDigits(order.config.bank_line) ? "Copy number" : "Copy"}
                   </button>
                 </div>
-                <p className="mt-2 text-xs text-elfia-muted">
-                  Use <span className="font-semibold text-elfia-body">{order.order_number}</span> as the payment reference, then upload your receipt.
-                </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                  <label className={`${btnClass} cursor-pointer`}>
-                    {uploading ? "Uploading…" : order.receipt_uploaded ? "Replace receipt" : "Upload receipt"}
-                    <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden"
-                      onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
-                  </label>
-                  <a className="inline-flex h-12 items-center rounded-full bg-[#25D366] px-5 text-sm font-semibold text-white hover:brightness-95" rel="noopener"
-                    href={`https://wa.me/${order.config.whatsapp_digits}?text=${waText}`}>
-                    Send on WhatsApp
-                  </a>
-                </div>
-              </MethodRow>
-            </div>
-            {uploadMsg && <p className="mt-2.5 text-xs font-medium text-elfia-deep">{uploadMsg}</p>}
-          </section>
-        )}
+                    <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2.5">
+                      <label className={`${btnClass} cursor-pointer`}>
+                        {uploading ? "Uploading…" : order.receipt_uploaded ? "Replace receipt" : "Upload receipt"}
+                        <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only"
+                          onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
+                      </label>
+                      <a className={textLink} rel="noopener" href={`https://wa.me/${order.config.whatsapp_digits}?text=${waText}`}>Send on WhatsApp</a>
+                    </div>
+                    {uploadMsg && <p role="status" className="mt-2.5 text-xs font-medium text-elfia-deep">{uploadMsg}</p>}
+                  </MethodRow>
 
-        {/* ---- progress ---- */}
-        <div className="mt-5">
-          {cancelled ? (
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-5">
-              <p className="text-sm font-semibold text-red-800">This order was cancelled.</p>
-              <p className="mt-1 text-xs text-red-700">You can order the same items again, or WhatsApp us if you did not expect this.</p>
-              <button type="button" className={`${btnClass} mt-4 w-full`} disabled={busy}
-                onClick={() => { setBusy(true); setChangeMsg(""); void orderAgain(order.items).finally(() => setBusy(false)); }}>
-                {busy ? "Filling your cart…" : "Order again"}
-              </button>
-            </div>
-          ) : (
-            <Progress order={order} />
-          )}
-          {changeMsg && (
-            <p role="status" className="mt-3 rounded-xl bg-elfia-veil px-3 py-2.5 text-xs leading-relaxed font-medium text-elfia-deep">
-              {changeMsg}{" "}
-              {cancelled && <Link href="/cart" className="underline underline-offset-2">Go to cart</Link>}
-            </p>
-          )}
-        </div>
+                  {chosen && (
+                    <>
+                      <div className="mt-1 hidden lg:block">{payNow(chosen.id)}</div>
+                      <p className="flex items-center gap-1.5 text-xs text-elfia-muted lg:mt-3 lg:justify-center">
+                        <Icon name="shield" size={14} className="shrink-0 text-elfia-rose" />
+                        You pay on Bayarcash&apos;s secure page, then come back here.
+                      </p>
+                    </>
+                  )}
+                </section>
+              </>
+            )}
 
-        {/* ---- items ---- */}
-        <div className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
-          <p className="mb-2.5 text-sm font-semibold text-elfia-ink">Items</p>
-          {order.items.map((it, i) => (
-            <div key={i} className="flex justify-between gap-3 py-1 text-sm">
-              <span className="min-w-0 text-elfia-body">{it.name} × {it.qty}</span>
-              <span className="shrink-0 tabular-nums">{fmtRM(it.price_cents * it.qty)}</span>
-            </div>
-          ))}
-          <div className="mt-2 flex justify-between border-t border-elfia-line pt-2 text-sm">
-            <span className="text-elfia-body">Delivery</span>
-            <span className="tabular-nums">{order.shipping_cents === 0 ? "FREE" : fmtRM(order.shipping_cents)}</span>
+            {(order.status === "shipped" || order.status === "completed") && order.tracking_no && (
+              <div className={`${cardClass} p-5`}>
+                <h2 className="text-sm font-semibold text-elfia-ink">Tracking number</h2>
+                <p className="mt-1.5 font-mono text-lg font-semibold break-all text-elfia-deep">{order.tracking_no}</p>
+                {order.tracking_courier && <p className="text-xs text-elfia-muted">{order.tracking_courier}</p>}
+                {httpsOnly(order.tracking_url) && (
+                  <a href={httpsOnly(order.tracking_url)!} target="_blank" rel="noopener noreferrer" className={`${btnClass} mt-4 w-full`}>Track parcel</a>
+                )}
+              </div>
+            )}
+
+            {/* the times repeat /shipping: change them there and here */}
+            {order.status === "paid" && (
+              <div className={`${cardClass} p-5`}>
+                <h2 className="mb-2 text-sm font-semibold text-elfia-ink">What happens next</h2>
+                <Guide steps={["We pack your order in 1–2 working days.", "You get a tracking number on WhatsApp and on this page.", "The courier usually takes 2–5 working days."]} />
+              </div>
+            )}
+            {!awaitingPayment && <History events={order.events ?? []} />}
           </div>
-          <div className="mt-1 flex justify-between text-base font-bold">
-            <span>Total</span><span className="tabular-nums text-elfia-deep">{fmtRM(order.total_cents)}</span>
-          </div>
-        </div>
 
-        <div className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-elfia-ink">
-            <Icon name="pin" size={15} className="text-elfia-rose" /> Delivering to
-          </p>
-          <p className="mt-1.5 text-xs leading-relaxed text-elfia-muted">
-            {order.customer_name} · {order.phone}<br /><span className="break-words whitespace-pre-line">{order.address}</span>
-          </p>
-          {awaitingPayment && !parts && (
-            <>
-              <button type="button" className={`${btnGhost} mt-3 w-full`}
-                onClick={() => { setAddrMsg(null); setAddrErrors({}); setParts(parseAddress(order.address) ?? EMPTY_ADDRESS); }}>
-                Change address
-              </button>
-              <p className="mt-2 text-[11px] text-elfia-muted">You can change it until your payment is confirmed and we start packing.</p>
-            </>
-          )}
-          {awaitingPayment && parts && (
+          {/* ---- the order itself ---- */}
+          <aside className={`${cardClass} min-w-0 divide-y divide-elfia-line px-5`}>
+            <div className={`py-5 ${awaitingPayment ? "hidden lg:block" : ""}`}>
+              <h2 className="mb-1.5 text-sm font-semibold text-elfia-ink">Your order</h2>
+              {items}
+              <div className="mt-2 flex items-baseline justify-between border-t border-elfia-line pt-3">
+                <span className="text-sm font-semibold text-elfia-ink">Total</span>
+                <span className="text-xl font-bold text-elfia-deep tabular-nums">{fmtRM(order.total_cents)}</span>
+              </div>
+            </div>
+
+            <div className="py-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-sm font-semibold text-elfia-ink">Deliver to</h2>
+                {awaitingPayment && !parts && (
+                  <button type="button" className={`${textLink} -my-3 py-3`}
+                    onClick={() => { setAddrMsg(null); setAddrErrors({}); setParts(parseAddress(order.address) ?? EMPTY_ADDRESS); }}>
+                    Change<span className="sr-only"> address</span>
+                  </button>
+                )}
+              </div>
+              <p className="mt-1.5 text-sm leading-relaxed break-words text-elfia-body">
+                {order.customer_name} · {order.phone}<br />{order.address.split(/\s*\n\s*/).filter(Boolean).join(", ")}
+              </p>
+              {awaitingPayment && parts && (
             <form className="mt-4 border-t border-elfia-line pt-4" noValidate onSubmit={(e) => void saveAddress(e, order.address)}>
               <AddressFields value={parts} errors={addrErrors} oldText={parseAddress(order.address) ? null : order.address}
                 onChange={(next) => { setParts(next); if (Object.keys(addrErrors).length) setAddrErrors(checkAddress(next)); }} />
@@ -864,27 +817,17 @@ function OrderInner() {
                 Keep the current address
               </button>
             </form>
-          )}
-          {addrMsg && <p role="status" className={`mt-3 text-xs font-medium ${addrMsg.ok ? "text-emerald-700" : "text-red-700"}`}>{addrMsg.text}</p>}
-        </div>
+              )}
+              {addrMsg && <p role="status" className={`mt-3 text-xs font-medium ${addrMsg.ok ? "text-emerald-700" : "text-red-700"}`}>{addrMsg.text}</p>}
+            </div>
 
-        {/* ---- changed your mind? (v1.54.0) ----
-            Hidden while a payment may be on its way: cancelling then would
-            leave the customer waiting for a refund. */}
-        {order.status === "pending_payment" && outcome !== "slow" && !checking && (
-          <div className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
-            <p className="text-sm font-semibold text-elfia-ink">Changed your mind?</p>
-            {!askCancel ? (
-              <>
-                <p className="mt-1.5 text-xs leading-relaxed text-elfia-muted">
-                  You can cancel this order or change what is in it until you pay.
-                </p>
-                <button type="button" className={`${btnGhost} mt-3 w-full`} onClick={() => { setChangeMsg(""); setAskCancel(true); }}>
-                  Cancel or change order
-                </button>
-              </>
-            ) : (
-              <>
+            {/* ---- changed your mind? (v1.54.0) ----
+                Hidden while a payment may be on its way: cancelling then would
+                leave the customer waiting for a refund. */}
+            <div className="py-5">
+              {order.status === "pending_payment" && outcome !== "slow" && !checking && (askCancel ? (
+                <div className="mb-4">
+                  <p className="text-sm font-semibold text-elfia-ink">Cancel or change this order?</p>
                 <p className="mt-1.5 text-xs leading-relaxed text-elfia-body">
                   Both choices cancel {order.order_number}. If you have already sent a bank transfer, keep the order and upload your receipt instead.
                 </p>
@@ -900,24 +843,33 @@ function OrderInner() {
                     Keep order
                   </button>
                 </div>
-              </>
-            )}
-          </div>
-        )}
-        {(order.status === "payment_review" || order.status === "paid") && (
-          <p className="mt-4 text-center text-xs text-elfia-muted">
-            {order.status === "paid" ? "Wrong address, or need to change this order?" : "Need to cancel or change this order?"}{" "}
-            <a className="font-semibold text-elfia-deep underline" rel="noopener noreferrer" target="_blank"
-              href={`https://wa.me/${order.config.whatsapp_digits}?text=${encodeURIComponent(`Hi ELFIA! I would like to cancel or change my order ${order.order_number}.`)}`}>
-              WhatsApp us
-            </a>
-          </p>
-        )}
+                </div>
+              ) : (
+                <button type="button" className={`${textLink} -mt-3 block py-3`} onClick={() => { setChangeMsg(""); setAskCancel(true); }}>
+                  Cancel or change order
+                </button>
+              ))}
+              {!cancelled && changeNote}
+              <a className={`${textLink} -my-3 inline-block py-3`} rel="noopener noreferrer" target="_blank"
+                href={waUrl(order.status === "paid" || order.status === "payment_review"
+                  ? `Hi ELFIA! I would like to cancel or change my order ${order.order_number}.`
+                  : `Hi ELFIA! My order ${order.order_number} — `)}>
+                {order.status === "paid" ? "Wrong address or need a change? WhatsApp us"
+                  : order.status === "payment_review" ? "Need to cancel or change? WhatsApp us"
+                  : "Need help? WhatsApp us"}
+              </a>
+            </div>
+          </aside>
+        </div>
 
-        <p className="mt-4 text-center text-[11px] text-elfia-muted">
-          Bookmark this page — it always shows your latest order status.
-        </p>
+        <p className="mt-5 text-center text-xs text-elfia-muted">Bookmark this page to see your order again.</p>
       </div>
+
+      {/* Phone: Pay stays in reach. Not drawn for a bank transfer, whose button
+          is the upload. */}
+      {awaitingPayment && chosen && (
+        <PayBar>{payNow(chosen.id)}</PayBar>
+      )}
     </main>
   );
 }

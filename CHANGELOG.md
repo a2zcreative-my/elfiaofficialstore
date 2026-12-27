@@ -1,3 +1,23 @@
+## v1.58.0 (27-12-2026) — a simpler order page
+
+The owner asked for a minimal order page that suits web and mobile, is friendly,
+and guides the customer. They approved a drawing of it first.
+
+- **One job at a time.** The heading says what to do now, with the time left to
+  pay under it. The total appears once, and progress is one slim line.
+- **A guide for each way to pay.** Choosing one opens three short steps. On a
+  phone the DuitNow QR steps explain how to pay from a picture of the code.
+- **Web:** paying on the left, the order on the right. **Phone:** one column,
+  with Pay always at the bottom of the screen.
+- Address, cancel and WhatsApp are small links instead of large boxes.
+- After a receipt is sent, bank transfer stays chosen, so nobody is invited to
+  pay twice.
+- After payment: what happens next, the tracking number with its button once
+  shipped, and the order's history with times.
+
+Payments, prices and order rules are unchanged: nothing in `worker/`.
+`app/order/page.tsx`, `app/globals.css`.
+
 ## v1.57.0 (27-12-2026) — pay by DuitNow QR or Boost PayFlex
 
 The owner saw more channels in the Bayarcash package than the shop offers. The
