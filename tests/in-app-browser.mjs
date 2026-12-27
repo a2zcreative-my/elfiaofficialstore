@@ -87,7 +87,7 @@ const page = readFileSync(path.join(root, "app/order/page.tsx"), "utf8");
 ok("the pay button is not disabled by the detection",
    !/disabled=\{[^}]*browser\.inApp/.test(page),
    "detection is guesswork and some webviews do pay — warn, never block");
-ok("bank transfer is still offered in the warning", /bank transfer below/i.test(page));
+ok("a way to pay without a bank login is offered in the warning", /DuitNow QR below/i.test(page));
 
 console.log(fails.length === 0
   ? `PASS — in-app browsers are caught, real browsers are left alone (${pass} checks)`

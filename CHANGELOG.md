@@ -1,3 +1,26 @@
+## v1.60.0 (27-12-2026) — a simpler login page
+
+The owner: "make it minimalist and nice for them to login". One heading, email,
+password and one button. Creating an account is a link underneath.
+
+- A Show button on the password.
+- Sign-up asks for the address only if the customer wants to add it.
+- The shortcut tiles are gone from this page: the menu already has them.
+
+## v1.59.0 (27-12-2026) — bank transfer is no longer offered
+
+The owner: "remove Bank Transfer since there is a QR Payment". Customers pay by
+FPX, DuitNow QR or Boost PayFlex. Every online payment confirms itself, so there
+is no receipt to check by hand.
+
+- Bank transfer still shows in two cases: an order whose receipt is already in,
+  so it can be replaced, and when online payment is switched off altogether.
+- Checkout, terms and the buying facts no longer offer it. Refunds are still
+  paid by bank transfer.
+- The warning inside apps such as TikTok now suggests DuitNow QR.
+
+Nothing in `worker/` changed: receipts already sent work as before.
+
 ## v1.58.0 (27-12-2026) — a simpler order page
 
 The owner asked for a minimal order page that suits web and mobile, is friendly,

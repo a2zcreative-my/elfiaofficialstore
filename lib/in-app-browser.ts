@@ -23,7 +23,7 @@
  * DETECTION IS A HINT, NOT A GATE. User-agent sniffing is guesswork: apps
  * change their strings, and some webviews do complete a payment. So this
  * only ever adds a warning and never blocks the button — a customer who
- * knows better can still tap Pay, and bank transfer is on the same page
+ * knows better can still tap Pay, and DuitNow QR is on the same page
  * either way. A false positive costs one dismissible sentence. A false
  * negative leaves things exactly as they are today.
  */

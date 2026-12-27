@@ -19,7 +19,8 @@
         i.e. the Bayarcash secrets are set. One tap creates the payment.
       · DuitNow QR and Boost PayFlex — the same, each when the Worker lists
         it in gateway_methods (v1.57.0).
-      · Bank transfer + receipt — always.
+      · Bank transfer + receipt — only when nothing online is on, or the
+        customer has already sent a receipt (v1.59.0).
     Nothing else is drawn. An e-wallet logo on a page that cannot take an
     e-wallet is a promise the shop would have to break. */
 import { AddressFields, focusFirstError } from "./../address-fields";
@@ -399,9 +400,9 @@ function OrderInner() {
          transfer section: a customer who tapped Pay and got a gateway error
          saw nothing where they were looking, and an unexplained line under
          a different payment method further down the page. */
-      setPayMsg(j.error?.message ?? "Online payment isn't available right now — please use bank transfer below.");
+      setPayMsg(j.error?.message ?? "Online payment isn't available right now — please try again in a few minutes, or WhatsApp us.");
     } catch {
-      setPayMsg("We couldn't reach the payment page. Check your connection and try again, or use bank transfer below.");
+      setPayMsg("We couldn't reach the payment page. Check your connection and try again.");
     }
     setPaying(false);
   };
@@ -495,7 +496,7 @@ function OrderInner() {
                    sentence is an invitation to be charged
                    twice, and the sentence is only worth as
                    much as the button agrees with it.
-      Bank transfer stays available in both cases, which is
+      WhatsApp stays available in both cases, which is
       the escape hatch if something really has gone wrong. */
   const payNow = (via: OnlineMethod) => (
     <>
@@ -526,6 +527,10 @@ function OrderInner() {
   const pieces = order.items.reduce((n, i) => n + i.qty, 0);
   const left = timeLeft(order.expires_at);
   const online = ONLINE.filter((m) => order.config.gateway && (m.id === "fpx" || order.config.gateway_methods?.includes(m.id)));
+  /* v1.59.0 — the owner: "remove Bank Transfer since there is a QR Payment".
+     It stays for an order whose receipt is already in, and as the only way to
+     pay when nothing online is on. */
+  const showTransfer = online.length === 0 || order.status === "payment_review";
   const chosen = online.find((m) => m.id === method);
 
   /* What to do now, in one line and one sentence. */
@@ -652,7 +657,7 @@ function OrderInner() {
                     ? <> Your pieces are still held for <span className="font-semibold">{timeLeft(order.expires_at)}</span>.</>
                     : null}
                 </p>
-                <p className="mt-2.5 text-xs font-medium text-elfia-body">Try again below, or pay by bank transfer instead — both work.</p>
+                <p className="mt-2.5 text-xs font-medium text-elfia-body">Try again below, or choose another way to pay.</p>
                 <button type="button" onClick={() => setRecheck((n) => n + 1)} disabled={checking}
                   className="mt-3 text-xs font-semibold text-elfia-deep underline underline-offset-2 disabled:opacity-50">
                   {checking ? "Checking…" : "I did pay — check again"}
@@ -701,10 +706,11 @@ function OrderInner() {
                         Banks block online banking inside app browsers, so the payment page may
                         say “access denied” however carefully you type. {escapeHatch(browser)}
                       </p>
-                      <p className="mt-1.5 text-xs leading-relaxed text-elfia-body">
-                        Or use bank transfer below — it works from here and we confirm it the
-                        same day.
-                      </p>
+                      {online.some((m) => m.id === "duitnow_qr") && (
+                        <p className="mt-1.5 text-xs leading-relaxed text-elfia-body">
+                          Or choose DuitNow QR below. It needs no bank login on this page.
+                        </p>
+                      )}
                     </div>
                   )}
                         </>
@@ -715,7 +721,7 @@ function OrderInner() {
                     </MethodRow>
                   ))}
 
-                  <MethodRow id="transfer" title="Bank transfer" hint="send a receipt" checked={method === "transfer"} onSelect={() => choose("transfer")}>
+                  {showTransfer && <MethodRow id="transfer" title="Bank transfer" hint="send a receipt" checked={method === "transfer"} onSelect={() => choose("transfer")}>
                     <Guide steps={[
                       `Transfer ${fmtRM(order.total_cents)} to the account below.`,
                       `Use ${order.order_number} as the payment reference.`,
@@ -747,7 +753,7 @@ function OrderInner() {
                       <a className={textLink} rel="noopener" href={`https://wa.me/${order.config.whatsapp_digits}?text=${waText}`}>Send on WhatsApp</a>
                     </div>
                     {uploadMsg && <p role="status" className="mt-2.5 text-xs font-medium text-elfia-deep">{uploadMsg}</p>}
-                  </MethodRow>
+                  </MethodRow>}
 
                   {chosen && (
                     <>
@@ -829,7 +835,7 @@ function OrderInner() {
                 <div className="mb-4">
                   <p className="text-sm font-semibold text-elfia-ink">Cancel or change this order?</p>
                 <p className="mt-1.5 text-xs leading-relaxed text-elfia-body">
-                  Both choices cancel {order.order_number}. If you have already sent a bank transfer, keep the order and upload your receipt instead.
+                  Both choices cancel {order.order_number}. If you have already sent us money, keep the order and WhatsApp us the receipt instead.
                 </p>
                 <div className="mt-3 space-y-2">
                   <button type="button" className={`${btnClass} w-full`} disabled={busy} onClick={() => void cancelOrder(order.items)}>

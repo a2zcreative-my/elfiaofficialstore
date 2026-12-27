@@ -67,6 +67,8 @@ export default function AccountPage() {
   };
   /* v1.3.0 — PDPA marketing consent at sign-up. Default OFF, never pre-ticked. */
   const [marketing, setMarketing] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [addAddress, setAddAddress] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
@@ -108,6 +110,7 @@ export default function AccountPage() {
       if (!r.ok || !j.customer) { setError(j.error?.message ?? "Something went wrong."); setBusy(false); return; }
       setMe(j.customer); showAddress(j.customer.address);
       setForm({ name: "", email: "", password: "", phone: "", website: "" });
+      setMode("signin"); setShowPassword(false); setAddAddress(false);
       void loadOrders();
     } catch { setError("Network problem — please try again."); }
     setBusy(false);
@@ -212,42 +215,23 @@ export default function AccountPage() {
   /* ---------------------------------------------------------- signed out */
   if (me === null) {
     return (
-      <main className="px-4 py-6 sm:px-6 sm:py-12">
-        <div className="mx-auto w-full max-w-md">
-          {/* Even signed out, the Profile tab is a place — not a wall. */}
-          <div className="rounded-3xl bg-elfia-blush p-5 ring-1 ring-elfia-line">
-            <p className="text-[11px] font-semibold tracking-[0.28em] text-elfia-deep/70 uppercase">ELFIA</p>
-            <h1 className="mt-1.5 text-2xl font-bold text-elfia-ink">
-              {mode === "signin" ? "Welcome back" : "Create an account"}
-            </h1>
-            <p className="mt-1.5 text-sm text-elfia-body">
-              Keeps your address and every order in one place. You can always{" "}
-              <Link href="/shop" className="underline hover:text-elfia-deep">shop without one</Link>.
-            </p>
-          </div>
+      <main className="px-5 py-10 sm:px-6 sm:py-16">
+        {/* v1.60.0 — the owner: "make it minimalist and nice for them to login".
+            One heading, the boxes, one button. Wishlist, tracking and the shop
+            are already in the menu. */}
+        <div className="mx-auto w-full max-w-sm">
+          <h1 className="text-center text-3xl font-bold text-elfia-ink">
+            {mode === "signin" ? "Welcome back" : "Create an account"}
+          </h1>
+          <p className="mt-2 text-center text-sm text-elfia-body">
+            {mode === "signin" ? "Sign in to see your orders and check out faster." : "Keep your orders and address in one place."}
+          </p>
 
-          <div className="mt-4 grid grid-cols-3 gap-2.5">
-            <IconTile icon="heart" label="Wishlist" href="/wishlist" badge={wishes.length} />
-            <IconTile icon="clock-history" label="Track order" href="/track" />
-            <IconTile icon="bag" label="Shop" href="/shop" />
-          </div>
-
-          <div className="mt-5 flex justify-center gap-2">
-            {(["signin", "signup"] as const).map((m) => (
-              <button key={m} type="button"
-                className={`rounded-full px-5 py-2 text-sm font-medium transition-colors ${
-                  mode === m ? "bg-elfia-deep text-white" : "bg-white text-elfia-body ring-1 ring-elfia-line hover:ring-elfia-rose"}`}
-                onClick={() => { setMode(m); setError(""); }}>
-                {m === "signin" ? "Sign in" : "Sign up"}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={submit} className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
+          <form onSubmit={submit} className="mt-8 space-y-4">
             <input type="text" value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))}
               className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
             {mode === "signup" && (
-              <label className="mb-4 block">
+              <label className="block">
                 <span className={labelClass}>Your name</span>
                 <input className={inputClass} value={form.name} required maxLength={120} autoComplete="name"
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
@@ -258,23 +242,37 @@ export default function AccountPage() {
               <input type="email" className={inputClass} value={form.email} required maxLength={200} autoComplete="email"
                 onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
             </label>
-            <label className="mt-4 block">
-              <span className={labelClass}>Password{mode === "signup" ? " (at least 8 characters)" : ""}</span>
-              <input type="password" className={inputClass} value={form.password} required minLength={mode === "signup" ? 8 : 1}
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
-            </label>
+            <div>
+              <label htmlFor="password" className={labelClass}>Password{mode === "signup" ? " (at least 8 characters)" : ""}</label>
+              <div className="relative">
+                <input id="password" type={showPassword ? "text" : "password"} className={`${inputClass} pr-16`} value={form.password}
+                  required minLength={mode === "signup" ? 8 : 1} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
+                <button type="button" onClick={() => setShowPassword((v) => !v)} aria-pressed={showPassword} aria-label="Show password"
+                  className="absolute inset-y-0 right-0 px-4 text-xs font-semibold text-elfia-deep">
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+            </div>
             {mode === "signup" && (
               <>
-                <label className="mt-4 block">
+                <label className="block">
                   <span className={labelClass}>Phone / WhatsApp (optional)</span>
                   <input className={inputClass} value={form.phone} maxLength={40} inputMode="tel" autoComplete="tel"
                     onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
                 </label>
-                <div className="mt-4"><AddressFields value={parts} onChange={changeAddress} errors={addrErrors} optional /></div>
-                <label className="mt-4 flex items-start gap-2.5 rounded-xl bg-elfia-cream px-3 py-2.5">
+                {/* Opens and stays open, so an address mistake is never hidden. */}
+                {addAddress
+                  ? <AddressFields value={parts} onChange={changeAddress} errors={addrErrors} optional />
+                  : (
+                    <button type="button" onClick={() => setAddAddress(true)} className="py-1 text-sm font-semibold text-elfia-deep underline underline-offset-4">
+                      Add delivery address (optional)
+                    </button>
+                  )}
+                <label className="flex items-start gap-2.5">
                   <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-elfia-deep" />
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-elfia-line accent-elfia-deep" />
                   <span className="text-xs leading-relaxed text-elfia-body">
                     I agree to receive news and promotions from ELFIA by WhatsApp or email.
                     Optional — withdraw anytime in your account. <span className="text-elfia-muted">/ Saya bersetuju menerima berita dan promosi daripada ELFIA. Pilihan — boleh ditarik balik bila-bila masa.</span>
@@ -282,15 +280,22 @@ export default function AccountPage() {
                 </label>
               </>
             )}
-            <button type="submit" className={`${btnClass} mt-5 w-full`} disabled={busy}>
+            {error && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}
+            <button type="submit" className={`${btnClass} w-full`} disabled={busy}>
               {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
             </button>
-            {error && <p className="mt-3 text-sm font-medium text-red-700">{error}</p>}
           </form>
 
-          <p className="mt-5 text-center text-xs text-elfia-muted">
-            Lost an order and no account?{" "}
-            <Link href="/track" className="font-semibold text-elfia-deep underline">Track it with your phone number</Link>.
+          <p className="mt-6 text-center text-sm text-elfia-body">
+            {mode === "signin" ? "New to ELFIA?" : "Already have an account?"}{" "}
+            <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); }}
+              className="py-1 font-semibold text-elfia-deep underline underline-offset-4">
+              {mode === "signin" ? "Create an account" : "Sign in"}
+            </button>
+          </p>
+          <p className="mt-6 border-t border-elfia-line pt-6 text-center text-xs text-elfia-muted">
+            No account needed to order.{" "}
+            <Link href="/track" className="font-semibold text-elfia-deep underline underline-offset-4">Track an order</Link>
           </p>
         </div>
       </main>

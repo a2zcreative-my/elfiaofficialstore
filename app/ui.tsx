@@ -514,7 +514,7 @@ export function BuyingFacts({ config, className = "" }: { config: StoreConfig | 
     { icon: "truck", title: "Delivered across Malaysia",
       note: `${config ? `${fmtRM(config.shipping_cents)}, or free from ${fmtRM(config.free_above_cents)}. ` : ""}Packed in 1–2 working days, then usually 2–5 working days by courier.`,
       href: "/shipping", link: "Shipping" },
-    { icon: "shield", title: config?.gateway ? "Pay online or by bank transfer" : "Pay by bank transfer",
+    { icon: "shield", title: config?.gateway ? "Secure online payment" : "Pay by bank transfer",
       note: config?.gateway ? `${config.gateway_methods?.includes("duitnow_qr") ? "FPX, DuitNow QR or Boost PayFlex, on" : "FPX opens on"} Bayarcash's secure page, so ELFIA never sees your bank password.` : "Transfer after you order, then upload your receipt.",
       href: "/terms", link: "Terms" },
     { icon: "box", title: "Wrong or damaged item?",
