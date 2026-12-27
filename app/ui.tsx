@@ -189,9 +189,9 @@ export function WishHeart({ id, className = "", plain = false }: { id: number; c
    The CEO, 28-08-2026: "ELFIA should have a pill of Flash Sales to make the
    customer attracted."
 
-   Red, because that is the one colour this shop does not otherwise use — the
-   ordinary sale badge is gold, and a flash sale has to read as different at
-   a glance or it is just another badge.
+   v1.54.2 — the owner found the red pill unattractive and picked this from
+   three: how much is saved, in red, then the time left, in white. On a card
+   too narrow for both, the time drops under the saving.
 
    The countdown is what makes it work, and it is honest: it ticks off the
    deadline the portal set, and when the clock runs out the pill removes
@@ -218,18 +218,22 @@ export function FlashPill({ p, compact = false }: { p: Product; compact?: boolea
     return () => clearInterval(t);
   }, [p]);
   if (left === null) return null;
+  /* Rounded down, so the tag never promises more than the price gives. */
+  const was = comparePrice(p);
+  const off = was ? Math.floor(((was - p.price_cents) * 100) / was) : 0;
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full bg-red-600 font-bold tracking-wider text-white uppercase ${
-        compact ? "px-2.5 py-1 text-[10px]" : "px-3 py-1.5 text-xs"}`}
+      className={`inline-flex max-w-full flex-wrap leading-none font-bold ${compact ? "text-xs sm:text-[13px]" : "text-sm"}`}
       /* The countdown changes every second; without this a screen reader
          would announce it endlessly. The label carries the meaning once. */
-      aria-label={`Flash sale, ends in ${flashCountdown(left)}`}
+      role="img"
+      aria-label={`Flash sale${off > 0 ? `, ${off}% off` : ""}, ends in ${flashCountdown(left)}`}
     >
-      <span aria-hidden>⚡</span>
-      <span aria-hidden>{compact ? "Flash" : "Flash sale"}</span>
-      <span aria-hidden className="font-mono tabular-nums opacity-90">
-        {compact ? flashCountdown(left) : `ends in ${flashCountdown(left)}`}
+      <span aria-hidden className={`bg-elfia-sale text-white ${compact ? "p-2" : "px-3 py-2.5"}`}>
+        {off > 0 ? `-${off}%` : "Sale"}
+      </span>
+      <span aria-hidden className={`bg-white font-semibold whitespace-nowrap text-elfia-deep tabular-nums ${compact ? "p-2" : "px-3 py-2.5"}`}>
+        {compact ? <>{flashCountdown(left)}<span className="max-[374px]:hidden"> left</span></> : `Flash sale ends in ${flashCountdown(left)}`}
       </span>
     </span>
   );
@@ -459,7 +463,7 @@ export function ProductCard({ p, compact = false, buy = true }: { p: Product; co
             badges on one photo is how a card stops being readable. A plain
             sale needs no badge: the old price is struck beside the new. */}
         {out ? <span className={`${badge} bg-white text-elfia-body`}>Sold out</span>
-          : flash ? <span className="absolute bottom-3 left-3"><FlashPill p={p} compact /></span>
+          : flash ? <span className="pointer-events-none absolute right-16 bottom-3 left-3 flex"><FlashPill p={p} compact /></span>
           : low ? <span className={`${badge} bg-elfia-deep text-white`}>{low} left</span>
           : null}
         {buy && !out && (
