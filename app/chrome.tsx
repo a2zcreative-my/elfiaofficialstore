@@ -22,7 +22,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { CART_EVENT, NAV_LINKS, STORE, TABS, cartCount, fmtRM, waLink, type StoreConfig } from "@/lib/config";
+import { CART_EVENT, NAV_LINKS, STORE, TABS, cartCount, clearRemembered, fmtRM, waLink, type StoreConfig } from "@/lib/config";
 
 import { Icon, useDataRefresh, useWishlist, type IconName } from "./ui";
 
@@ -115,6 +115,9 @@ export function SiteHeader() {
   const wishes = useWishlist();
   const path = usePathname();
   const config = useStoreConfig();
+
+  /* v1.61.1 — wipe order links an older version kept, on any page. */
+  useEffect(() => { clearRemembered(); }, []);
 
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 

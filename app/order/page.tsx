@@ -31,7 +31,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import Link from "next/link";
 
-import { accountDigits, btnClass, btnGhost, cardClass, fmtRM, fmtWhen, refillCart, rememberOrder, type OrderEvent, type OrderView } from "@/lib/config";
+import { accountDigits, btnClass, btnGhost, cardClass, fmtRM, fmtWhen, refillCart, type OrderEvent, type OrderView } from "@/lib/config";
 
 import { Icon, Skel, SkelText } from "./../ui";
 
@@ -223,12 +223,6 @@ function OrderInner() {
   }, [token]);
 
   useEffect(() => { void load(); }, [load]);
-
-  /* This device now knows about the order, so /track can offer it even if the
-     link is lost. Only the token — no personal data leaves the page. */
-  useEffect(() => {
-    if (order && order !== "missing") rememberOrder(order.order_number, token);
-  }, [order, token]);
 
   /* Pre-select the method the shop would rather have: FPX confirms itself in
      seconds, a transfer needs a human to read a receipt. Once a receipt is in,
@@ -868,7 +862,7 @@ function OrderInner() {
           </aside>
         </div>
 
-        <p className="mt-5 text-center text-xs text-elfia-muted">Bookmark this page to see your order again.</p>
+        <p className="mt-5 text-center text-xs text-elfia-muted">Keep your order number, {order.order_number}. With your phone number, it opens this page again under Track order.</p>
       </div>
 
       {/* Phone: Pay stays in reach. Not drawn for a bank transfer, whose button

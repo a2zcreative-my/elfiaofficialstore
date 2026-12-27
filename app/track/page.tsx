@@ -19,14 +19,16 @@
  *
  * v1.60.1 — the owner: "this one need to minimalist it". One box and one
  * button, like the login page. The order number box opens from a link.
+ *
+ * v1.61.1 — the list of orders from this device is gone: it opened a home
+ * address to whoever used the browser next.
  */
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { btnClass, fmtRM, fmtWhen, inputClass, labelClass, readRecent, waLink, type RecentOrder, type StoreConfig } from "@/lib/config";
+import { btnClass, fmtRM, inputClass, labelClass, waLink, type StoreConfig } from "@/lib/config";
 
-import { Icon, Skel, StatusPill } from "./../ui";
+import { Skel, StatusPill } from "./../ui";
 
 interface PhoneOrder { status: string; total_cents: number; month: string }
 
@@ -41,15 +43,12 @@ export default function Track() {
   const [error, setError] = useState("");
   const [found, setFound] = useState<PhoneOrder[] | null>(null);
   const [config, setConfig] = useState<StoreConfig | null>(null);
-  const [recent, setRecent] = useState<RecentOrder[]>([]);
   const [withNumber, setWithNumber] = useState(false);
   /* v1.44.0 — skeleton until the first fetch lands. The only thing this page
      fetches decides whether "Still stuck?" offers WhatsApp or a plain
      sentence; until it answers, that line is a block rather than the wrong
      one of the two. */
   const [configLoaded, setConfigLoaded] = useState(false);
-
-  useEffect(() => { setRecent(readRecent()); }, []);
 
   useEffect(() => {
     void fetch("/api/v1/store-config").then((r) => (r.ok ? r.json() : null))
@@ -97,28 +96,8 @@ export default function Track() {
       <div className="mx-auto w-full max-w-sm">
         <h1 className="text-center text-3xl font-bold text-elfia-ink">Track my order</h1>
         <p className="mt-2 text-center text-sm text-elfia-body">
-          {recent.length > 0 ? "Open an order below, or find one by phone number." : "Enter the phone number you used at checkout."}
+          Enter the phone number you used at checkout.
         </p>
-
-        {/* Orders placed on THIS device — no sign-in, no lookup. The commonest
-            case is a customer who simply refreshed and lost the tab. */}
-        {recent.length > 0 && (
-          <section className="mt-8">
-            <p className={labelClass}>Orders from this device</p>
-            <ul className="divide-y divide-elfia-line border-y border-elfia-line">
-              {recent.map((o) => (
-                <li key={o.token}>
-                  <Link href={`/order?t=${o.token}`} className="flex items-center justify-between gap-3 py-3.5 text-sm hover:text-elfia-deep">
-                    <span className="font-semibold text-elfia-deep">{o.order_number}</span>
-                    <span className="flex items-center gap-1.5 text-xs text-elfia-muted">
-                      {fmtWhen(o.at)} <Icon name="chevron" size={13} />
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
 
         <form onSubmit={submit} className="mt-8 space-y-4">
           <label className="block">

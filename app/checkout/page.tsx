@@ -6,9 +6,7 @@
 
     v1.0.0 — the CEO watched someone refresh mid-checkout and lose the lot.
     Now every keystroke is kept on the device (never sent anywhere until they
-    press the button), a signed-in customer's saved details fill it in, and
-    the finished order is remembered locally so it can be reopened from
-    /track without hunting for the link.
+    press the button), and a signed-in customer's saved details fill it in.
 
     v1.4.0 — blush layout, a two-step indicator, and the order summary in
     view while the form is filled, so nobody presses Place order without
@@ -19,7 +17,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import {
-  btnClass, clearDraft, fmtRM, inputClass, labelClass, readCart, readDraft, rememberOrder,
+  btnClass, clearDraft, fmtRM, inputClass, labelClass, readCart, readDraft,
   splitName, writeCart, writeDraft, type Account, type CartLine, type Product, type StoreConfig,
 } from "@/lib/config";
 
@@ -137,7 +135,6 @@ export default function Checkout() {
       }
       writeCart([]);   // the order now owns these items
       clearDraft();    // and the draft has served its purpose
-      if (j.order_number) rememberOrder(j.order_number, j.token);
       router.push(`/order?t=${j.token}`);
     } catch {
       setError("Network problem — please try again.");
