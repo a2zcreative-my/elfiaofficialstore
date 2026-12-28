@@ -355,10 +355,7 @@ export function WhatsAppButton() {
  * phone meant knowing the URL, and a shop that asks for a bank transfer and
  * shows no terms anywhere reads as less trustworthy than it is.
  *
- * So the phone gets its own shape — wordmark, the three links a customer
- * actually reaches for after ordering, and the copyright — rather than the
- * desktop footer squeezed into 390px. Same idea as the header: two faces of
- * one storefront, not two sites.
+ * (v1.63.0 made it one compact footer for both sizes; see FOOTER_LINKS.)
  */
 /* v1.44.1 (CEO: "elfia footer need to add A 2 Z Creative SSM since this is
    handle by A 2 Z Creative") — the legal operator line.
@@ -378,105 +375,38 @@ const OPERATOR_LINE = "ELFIA is a brand operated by A2Z CREATIVE MARKETING \u00b
 /* The guard pins the line above to `const`, so it is exported here. */
 export { OPERATOR_LINE };
 
+/* v1.63.0 — one small footer for phone and web (the owner: "minimize the
+   footer"). It holds only what the header and tab bar do not: help, company
+   and policy links. Shop, Collections, Wishlist, Cart and the account are
+   already in those. Centred, so the floating buttons at the bottom right
+   stay clear of the words on a laptop. */
+const FOOTER_LINKS = [
+  { href: "/about", label: "About us" },
+  { href: "/contact", label: "Contact us" },
+  { href: "/track", label: "Track my order" },
+  { href: "/shipping", label: "Shipping" },
+  { href: "/refund", label: "Refunds" },
+  { href: "/terms", label: "Terms" },
+  { href: "/privacy", label: "Privacy" },
+] as const;
+
 export function SiteFooter() {
-  const year = new Date().getFullYear();
+  const link = "py-1 font-medium text-white/90 hover:text-white hover:underline";
   return (
-    <>
-      {/* ---- phone ---- */}
-      <footer className="mt-12 bg-elfia-deep px-5 py-10 text-center lg:hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="ELFIA" className="mx-auto h-7 w-auto brightness-0 invert" />
-        <p className="display mt-3 text-2xl text-white">{STORE.tagline}</p>
-
-        {/* The three a customer reaches for once they have ordered — where is
-            it, what happens if it does not fit, what did you keep about me.
-            Shop and Wishlist are NOT here: the tab bar already owns those,
-            and repeating them is the noise this footer was avoiding. */}
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-[15px]">
-          {/* v1.15.0 — the catalog is here too. The phone tab bar is full at
-              five, and pushing a sixth into it would shrink every label; the
-              footer is where someone who has finished scrolling looks. */}
-          <Link href="/catalog" className="font-medium text-white/90">Catalog</Link>
-          <Link href="/track" className="font-medium text-white/90">Track my order</Link>
-          <Link href="/shipping" className="font-medium text-white/90">Shipping</Link>
-          <Link href="/refund" className="font-medium text-white/90">Refunds</Link>
-          <Link href="/terms" className="font-medium text-white/90">Terms</Link>
-          <Link href="/privacy" className="font-medium text-white/90">Privacy</Link>
-          <Link href="/about" className="font-medium text-white/90">About us</Link>
-          <Link href="/contact" className="font-medium text-white/90">Contact us</Link>
-        </div>
-
-        {/* Narrow on purpose. The two floating buttons are fixed to the
-            bottom-right and sit ON TOP of the footer once the page is
-            scrolled to the end, so a full-width line here loses its last few
-            words behind the WhatsApp bubble. 15rem clears the 60px column
-            they occupy at every phone width. */}
-        <p className="mx-auto mt-6 max-w-[15rem] text-[13px] leading-relaxed text-white/75">
-          Bawal and shawls, ordered direct and delivered across Malaysia.
-        </p>
-        <p className="mt-3 text-[13px] text-white/75">© {year} {STORE.name}</p>
-        {/* Wider than the 15rem line above on purpose: the floating buttons
-            sit higher than this last line once the page has bottomed out, and
-            a legal line that wraps to four words a row reads like an
-            apology. */}
-        <p className="mx-auto mt-1.5 max-w-xs text-[15px] leading-relaxed text-white/75">{OPERATOR_LINE}</p>
-      </footer>
-
-      {/* ---- desktop ---- */}
-      <DesktopFooter year={year} />
-    </>
-  );
-}
-
-function DesktopFooter({ year }: { year: number }) {
-  return (
-    <footer className="mt-16 hidden bg-elfia-deep px-6 py-12 lg:block lg:px-10">
-      {/* v1.62.0 — narrower than the page, so the columns sit together: at
-          full width there was a hand-span of nothing between them. */}
-      <div className="mx-auto w-full max-w-5xl">
-        <div className="grid grid-cols-[2.2fr_1fr_1fr_1fr] gap-8">
-          <div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="ELFIA" className="h-9 w-auto brightness-0 invert" />
-            <p className="display mt-4 text-3xl text-white">{STORE.tagline}</p>
-            <p className="mt-2 max-w-xs text-[15px] leading-relaxed text-white/75">
-              Bawal and shawls, ordered direct and delivered across Malaysia.
-            </p>
-          </div>
-          <div>
-            <p className="display text-xl text-white">Shop</p>
-            <div className="mt-3 flex flex-col gap-2 text-sm text-white/90">
-              <Link href="/shop" className="hover:text-white hover:underline">All products</Link>
-              <Link href="/categories" className="hover:text-white hover:underline">Collections</Link>
-              <Link href="/catalog" className="hover:text-white hover:underline">Catalog</Link>
-              <Link href="/wishlist" className="hover:text-white hover:underline">Wishlist</Link>
-              <Link href="/cart" className="hover:text-white hover:underline">Cart</Link>
-            </div>
-          </div>
-          <div>
-            <p className="display text-xl text-white">Help</p>
-            <div className="mt-3 flex flex-col gap-2 text-sm text-white/90">
-              <Link href="/track" className="hover:text-white hover:underline">Track my order</Link>
-              <Link href="/account" className="hover:text-white hover:underline">My account</Link>
-              <Link href="/contact" className="hover:text-white hover:underline">Contact us</Link>
-              <Link href="/shipping" className="hover:text-white hover:underline">Shipping</Link>
-              <Link href="/refund" className="hover:text-white hover:underline">Refunds</Link>
-            </div>
-          </div>
-          <div>
-            <p className="display text-xl text-white">Company</p>
-            <div className="mt-3 flex flex-col gap-2 text-sm text-white/90">
-              <Link href="/about" className="hover:text-white hover:underline">About us</Link>
-              <Link href="/terms" className="hover:text-white hover:underline">Terms</Link>
-              <Link href="/privacy" className="hover:text-white hover:underline">Privacy</Link>
-            </div>
-          </div>
-        </div>
-        <p className="mt-8 border-t border-white/20 pt-6 text-center text-[13px] text-white/75">
-          © {year} {STORE.name}
-        </p>
-        <p className="mt-1.5 text-center text-xs text-white/75">{OPERATOR_LINE}</p>
-      </div>
+    <footer className="mt-12 bg-elfia-deep px-5 py-7 text-center lg:mt-16 lg:px-10">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.png" alt="ELFIA" className="mx-auto h-6 w-auto brightness-0 invert" />
+      <nav aria-label="Footer" className="mx-auto mt-4 flex max-w-[18rem] flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm sm:max-w-md lg:max-w-none lg:gap-x-7">
+        {/* The phone's tab bar has no room for the catalog, so it is here. */}
+        <Link href="/catalog" className={`${link} lg:hidden`}>Catalog</Link>
+        {FOOTER_LINKS.map((l) => <Link key={l.href} href={l.href} className={link}>{l.label}</Link>)}
+      </nav>
+      {/* Narrow on a phone: the floating buttons sit over the bottom right. */}
+      <p className="mx-auto mt-4 max-w-[15rem] text-xs leading-relaxed text-white/75 sm:max-w-md lg:max-w-none">
+        <span className="block lg:inline">© {new Date().getFullYear()} {STORE.name}</span>
+        <span className="hidden lg:inline" aria-hidden> · </span>
+        <span className="block lg:inline">{OPERATOR_LINE}</span>
+      </p>
     </footer>
   );
 }
