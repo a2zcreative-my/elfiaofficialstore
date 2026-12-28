@@ -396,7 +396,8 @@ export function SiteFooter() {
     <footer className="mt-12 bg-elfia-deep px-5 py-7 text-center lg:mt-16 lg:px-10">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/logo.png" alt="ELFIA" className="mx-auto h-6 w-auto brightness-0 invert" />
-      <nav aria-label="Footer" className="mx-auto mt-4 flex max-w-[18rem] flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm sm:max-w-md lg:max-w-none lg:gap-x-7">
+      <p className="display mt-1.5 text-xl leading-tight text-white">{STORE.tagline}</p>
+      <nav aria-label="Footer" className="mx-auto mt-3 flex max-w-[18rem] flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm sm:max-w-md lg:max-w-none lg:gap-x-7">
         {/* The phone's tab bar has no room for the catalog, so it is here. */}
         <Link href="/catalog" className={`${link} lg:hidden`}>Catalog</Link>
         {FOOTER_LINKS.map((l) => <Link key={l.href} href={l.href} className={link}>{l.label}</Link>)}

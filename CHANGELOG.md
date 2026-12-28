@@ -1,9 +1,9 @@
 ## v1.63.0 (28-12-2026) — A smaller footer
 
-The owner: "minimize the footer". It is now the logo, one set of links and the
-legal line, the same on phone and web. The Shop column, the tagline and the
-description are gone: the header and the phone's tab bar already carry the
-shop links, and the tagline sits under the logo at the top of every page.
+The owner: "minimize the footer". It is now the logo with "First Sight,
+Forever Yours" under it, one set of links and the legal line, the same on
+phone and web. The Shop column and the description are gone: the header and
+the phone's tab bar already carry the shop links.
 Every policy, About us, Contact us and Track my order are still there.
 
 ## v1.62.0 (28-12-2026) — About us, Contact us, and a tighter footer
