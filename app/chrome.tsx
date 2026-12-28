@@ -375,6 +375,9 @@ export function WhatsAppButton() {
    issuer record (lib/issuers.ts, supplied by the CEO 19-08-2026). */
 const OPERATOR_LINE = "ELFIA is a brand operated by A2Z CREATIVE MARKETING \u00b7 SSM 202603003468 (CA0414729-A)";
 
+/* The guard pins the line above to `const`, so it is exported here. */
+export { OPERATOR_LINE };
+
 export function SiteFooter() {
   const year = new Date().getFullYear();
   return (
@@ -399,6 +402,8 @@ export function SiteFooter() {
           <Link href="/refund" className="font-medium text-white/90">Refunds</Link>
           <Link href="/terms" className="font-medium text-white/90">Terms</Link>
           <Link href="/privacy" className="font-medium text-white/90">Privacy</Link>
+          <Link href="/about" className="font-medium text-white/90">About us</Link>
+          <Link href="/contact" className="font-medium text-white/90">Contact us</Link>
         </div>
 
         {/* Narrow on purpose. The two floating buttons are fixed to the
@@ -425,9 +430,11 @@ export function SiteFooter() {
 
 function DesktopFooter({ year }: { year: number }) {
   return (
-    <footer className="mt-20 hidden bg-elfia-deep px-6 py-16 lg:block lg:px-10">
-      <div className="mx-auto w-full max-w-shop">
-        <div className="grid gap-8 sm:grid-cols-3">
+    <footer className="mt-16 hidden bg-elfia-deep px-6 py-12 lg:block lg:px-10">
+      {/* v1.62.0 — narrower than the page, so the columns sit together: at
+          full width there was a hand-span of nothing between them. */}
+      <div className="mx-auto w-full max-w-5xl">
+        <div className="grid grid-cols-[2.2fr_1fr_1fr_1fr] gap-8">
           <div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.png" alt="ELFIA" className="h-9 w-auto brightness-0 invert" />
@@ -451,14 +458,21 @@ function DesktopFooter({ year }: { year: number }) {
             <div className="mt-3 flex flex-col gap-2 text-sm text-white/90">
               <Link href="/track" className="hover:text-white hover:underline">Track my order</Link>
               <Link href="/account" className="hover:text-white hover:underline">My account</Link>
+              <Link href="/contact" className="hover:text-white hover:underline">Contact us</Link>
               <Link href="/shipping" className="hover:text-white hover:underline">Shipping</Link>
               <Link href="/refund" className="hover:text-white hover:underline">Refunds</Link>
+            </div>
+          </div>
+          <div>
+            <p className="display text-xl text-white">Company</p>
+            <div className="mt-3 flex flex-col gap-2 text-sm text-white/90">
+              <Link href="/about" className="hover:text-white hover:underline">About us</Link>
               <Link href="/terms" className="hover:text-white hover:underline">Terms</Link>
               <Link href="/privacy" className="hover:text-white hover:underline">Privacy</Link>
             </div>
           </div>
         </div>
-        <p className="mt-10 border-t border-white/20 pt-6 text-center text-[13px] text-white/75">
+        <p className="mt-8 border-t border-white/20 pt-6 text-center text-[13px] text-white/75">
           © {year} {STORE.name}
         </p>
         <p className="mt-1.5 text-center text-xs text-white/75">{OPERATOR_LINE}</p>

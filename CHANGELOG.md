@@ -1,3 +1,15 @@
+## v1.62.0 (28-12-2026) — About us, Contact us, and a tighter footer
+
+The owner asked for "Contact Us (Company Contact Details) & About Us (Company
+Information)", and for the big gap in the footer to go.
+
+- /contact: a WhatsApp button, the business name, registration number and office
+  address, and links to the three questions customers ask most.
+- /about: what ELFIA sells, how ordering works, and the company behind it.
+- Both are in the web and phone footers and the sitemap. The web footer has a
+  fourth column, Company, and its columns sit closer together.
+- The name and SSM number are still written once, in the footer's own line.
+
 ## v1.61.1 (27-12-2026) — orders are no longer listed on the device
 
 The owner, of the list on Track order: "it will expose the data or order of the

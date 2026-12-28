@@ -11,7 +11,7 @@ import { fmtRM, type StoreConfig } from "@/lib/config";
 
 let once: Promise<StoreConfig | null> | null = null;
 /** undefined while it is on its way, null if it could not be read. */
-function useShop(): StoreConfig | null | undefined {
+export function useShop(): StoreConfig | null | undefined {
   const [shop, setShop] = useState<StoreConfig | null | undefined>(undefined);
   useEffect(() => {
     once ??= fetch("/api/v1/store-config").then((r) => (r.ok ? (r.json() as Promise<StoreConfig>) : null)).catch(() => null);
@@ -22,7 +22,7 @@ function useShop(): StoreConfig | null | undefined {
 
 /** ui.tsx's Skel is a <div>, which may not sit inside a paragraph. This is the
     same pulse as a <span>, for a figure in the middle of a sentence. */
-const Wait = ({ width }: { width: string }) =>
+export const Wait = ({ width }: { width: string }) =>
   <span className={`inline-block h-3.5 animate-pulse rounded bg-elfia-blush/70 align-middle ${width}`} aria-hidden />;
 
 const PAGES = [
@@ -42,7 +42,7 @@ export function Policy({ title, updated, children }: { title: string; updated: s
         </header>
         {children}
         <Section title="Contact us">
-          <Contact /> The business that runs this shop, with its registration number, is named at the foot of every page.
+          <Contact /> The business that runs this shop, its registration number and its address are on our <Link href="/contact" className="font-semibold text-elfia-deep underline underline-offset-2">contact page</Link>.
         </Section>
         <nav aria-label="Policies" className="flex flex-wrap gap-x-5 gap-y-2 border-t border-stone-200 pt-5 text-[13px]">
           {PAGES.map((p) => <Link key={p.href} href={p.href} className="font-medium text-elfia-deep underline underline-offset-2">{p.label}</Link>)}
