@@ -242,6 +242,24 @@ function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number
   );
 }
 
+/** v1.64.0 — the promise, animated the way it reads. "First Sight," comes into
+    view once, as if light were crossing cloth. "Forever Yours" follows, and the
+    light comes back over it each time `pass` changes. It is one line at a time,
+    never letter by letter: that would lose the kerning, and a screen reader
+    would spell it out. It is all CSS, so it starts before the page's code does. */
+function Tagline({ pass = 0 }: { pass?: number }) {
+  const [first, ...rest] = STORE.tagline.split(", ");
+  if (rest.length === 0) return <>{STORE.tagline}</>;
+  return (
+    <>
+      <span className="tagline-line">{first},</span>{" "}
+      <span className="tagline-line tagline-second">
+        <span key={pass} className={`tagline-sheen ${pass === 0 ? "tagline-sheen-first" : ""}`}>{rest.join(", ")}</span>
+      </span>
+    </>
+  );
+}
+
 /** v1.51.0 — the front of the shop: the promise, the prices, one button, and a
     Featured shade standing in the catalogue's circle. The shades take turns
     (the owner asked for a front that moves by itself), stop while someone is
@@ -250,14 +268,16 @@ function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number
 function Hero({ shades, from }: { shades: Product[] | null; from: { label: string; cents: number }[] | null }) {
   const [idx, setIdx] = useState(0);
   const [auto, setAuto] = useState(true);
-  /* The first photo is simply there; only the ones that take its place fade in. */
-  const [moved, setMoved] = useState(false);
+  /* The first photo is simply there; only the ones that take its place fade in.
+     `pass` counts them, and sends the light over the headline each time. */
+  const [pass, setPass] = useState(0);
+  const moved = pass > 0;
   const [ready, setReady] = useState(false);
   const held = useRef(false);
   const n = shades?.length ?? 0;
   useEffect(() => {
     if (n < 2 || !auto || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => { if (!held.current) { setMoved(true); setIdx((i) => (i + 1) % n); } }, 6000);
+    const t = setInterval(() => { if (!held.current) { setPass((x) => x + 1); setIdx((i) => (i + 1) % n); } }, 6000);
     return () => clearInterval(t);
   }, [n, auto]);
   const p = n ? shades![idx % n]! : null;
@@ -269,7 +289,7 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
       onFocus={() => { held.current = true; }} onBlur={() => { held.current = false; }}>
       <div className="mx-auto grid w-full max-w-shop grid-cols-1 px-5 sm:px-6 lg:min-h-[36rem] lg:grid-cols-2 lg:px-10 xl:min-h-[40rem]">
         <div className="relative z-10 pt-9 pb-5 lg:self-center lg:py-14">
-          <h1 className="!text-[clamp(3.25rem,7.2vw,7rem)] !leading-[0.95] text-elfia-ink">{STORE.tagline}</h1>
+          <h1 className="!text-[clamp(3.25rem,7.2vw,7rem)] !leading-[0.95] text-elfia-ink"><Tagline pass={pass} /></h1>
           {/* Two lines, as tall as the text: one line made the photo jump on a phone. */}
           {from === null ? <SkelText lines={2} className="mt-5 flex h-[3.1rem] w-64 max-w-full flex-col justify-around space-y-0" /> : (
             <p className="mt-5 max-w-[24rem] text-lg leading-snug text-elfia-ink">
@@ -306,7 +326,7 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
                 <span className="block text-sm font-semibold">{fmtRM(p.price_cents)}</span>
               </Link>
               {n > 1 && (
-                <button type="button" onClick={() => { setAuto(false); setMoved(true); setIdx((i) => (i + 1) % n); }}
+                <button type="button" onClick={() => { setAuto(false); setPass((x) => x + 1); setIdx((i) => (i + 1) % n); }}
                   className="flex h-12 items-center gap-1 bg-white px-4 text-sm font-semibold text-elfia-deep hover:bg-elfia-veil">
                   Next shade <Icon name="chevron" size={16} strokeWidth={2} />
                 </button>
@@ -437,7 +457,7 @@ export default function Home() {
         <div className="px-4 pt-4 sm:px-6 sm:pt-8 lg:px-10">
           <div className="mx-auto w-full max-w-shop">
             <Carousel slides={slides} headroom={cutoutHeadroom(portalSlides)} />
-            <h1 className="mt-8 text-elfia-ink">{STORE.tagline}</h1>
+            <h1 className="mt-8 text-elfia-ink"><Tagline /></h1>
           </div>
         </div>
       ) : <Hero shades={heroShades} from={heroFrom} />}
