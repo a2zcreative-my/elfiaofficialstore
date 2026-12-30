@@ -1,3 +1,8 @@
+## v1.64.1 (30-12-2026) — A quicker headline
+
+The owner asked for the headline to be faster. Both lines are now fully
+visible in 1 second instead of 2, and the mauve light is done by 2.4 seconds.
+
 ## v1.64.0 (30-12-2026) — The headline moves
 
 The owner asked for "First Sight, Forever Yours" to be nicely animated on web

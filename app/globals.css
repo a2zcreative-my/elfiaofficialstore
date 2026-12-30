@@ -346,10 +346,10 @@ main button.h-12.w-full.rounded-full {
     padding: 0.2em 0.06em;
     margin: -0.2em -0.06em;
     mask: linear-gradient(100deg, #000 42%, transparent 58%) 0 0 / 300% 100% no-repeat;
-    animation: elfia-unveil 1.3s cubic-bezier(0.3, 0.1, 0.2, 1) 0.1s both;
+    animation: elfia-unveil 0.65s cubic-bezier(0.3, 0.1, 0.2, 1) both;
   }
   .tagline-second {
-    animation-delay: 0.65s;
+    animation-delay: 0.35s;
   }
   .tagline-sheen {
     display: inline-block;
@@ -358,10 +358,10 @@ main button.h-12.w-full.rounded-full {
     background: linear-gradient(100deg, currentColor 42%, var(--color-elfia-rose) 47%, #b98aa5 50%, var(--color-elfia-rose) 53%, currentColor 58%) 0 0 / 300% 100% no-repeat;
     background-clip: text;
     -webkit-text-fill-color: transparent;
-    animation: elfia-sheen 1.8s ease-in-out both;
+    animation: elfia-sheen 1.4s ease-in-out both;
   }
   .tagline-sheen-first {
-    animation-delay: 1.7s;
+    animation-delay: 1s;
   }
 }
 @media (forced-colors: active) {
