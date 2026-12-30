@@ -1,3 +1,11 @@
+## v1.64.0 (30-12-2026) — The headline moves
+
+The owner asked for "First Sight, Forever Yours" to be nicely animated on web
+and mobile. "First Sight," is uncovered by a soft sweep of light, "Forever
+Yours" follows, and a mauve light crosses "Forever Yours" again each time the
+hero changes shade. It stops when the shades stop. A device set to reduce
+motion shows the plain headline straight away.
+
 ## v1.63.0 (28-12-2026) — A smaller footer
 
 The owner: "minimize the footer". It is now the logo with "First Sight,
