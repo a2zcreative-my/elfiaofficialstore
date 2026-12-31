@@ -24,8 +24,8 @@ The owner then drew each screen, and this is those drawings.
 - The catalog lists the shades as a colour palette: photo, three swatches, a
   word for the tone, and still the live price. The colours and words are the
   owner's (lib/shade-card.ts), except Lumi Champagne Sand, Lime Solero and
-  Khaki, which follow their product photos. A new shade gets them from its photo until it
-  has a line there.
+  Khaki, which follow their product photos. A new shade gets them from its
+  photo until it has a line there.
 - Add-ons. Give a product the Collection "Add-on" in the portal and it stops
   being listed as a shade and is offered beside the order instead, on Quick
   order, the cart and checkout, one tap to add. It is priced and stocked like
@@ -34,6 +34,24 @@ The owner then drew each screen, and this is those drawings.
   shades in that place, led by the cheapest one that makes delivery free.
 - Reached from the Cart, a "Quick order" button on the shop page, and
   "Add more" on the receipt.
+
+The owner also asked that the shop "should auto create their account once they
+insert the email when they want to purchase the product".
+
+- An order placed with an email makes the account, from the name, phone and
+  address on the order, and the order goes in it. Checkout says so under the
+  email box. Without an email it is a guest order, as before.
+- The account has no password until the customer picks one from a link in their
+  order email (good for 7 days, used once). Nobody is signed in just for typing
+  an address: that would let a stranger into somebody else's orders.
+- An email that already has an account with a password changes nothing: the
+  order goes through as a guest order, and joins if they sign in and add it.
+- The sign-in page has "Forgot your password, or never set one?", which emails a
+  new link. There was no way back in from a forgotten password before. Setting a
+  password signs out every other device, and brings in guest orders placed with
+  the same email.
+- No database change. The privacy policy says all this, in both languages.
+- `scratch/order-account-check.mjs` checks it against the real worker.
 
 ## v1.64.1 (30-12-2026) — A quicker headline
 

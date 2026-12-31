@@ -236,7 +236,8 @@ export const accountDigits = (bankLine: string): string | null => {
 };
 
 /* ---- customer accounts (v1.0.0) ----
-   Optional everywhere: a guest can buy without one. */
+   Optional everywhere: a guest can buy without one. Since v1.65.0 an order
+   placed with an email makes one, opened by a link sent to that email. */
 
 export interface Account {
   id: number;
@@ -275,6 +276,8 @@ export interface OrderView {
   total_cents: number;
   receipt_uploaded: boolean;
   tracking_no: string | null;
+  /** v1.65.0 — this order's account has no password yet. */
+  account_new?: boolean;
   /* v0.9.0 — progress. `events` is the order's own history, oldest first;
      tracking_url is only present when the courier is one we have a link for. */
   tracking_courier?: string | null;

@@ -242,8 +242,8 @@ export default function Checkout() {
                     </p>
                   ) : (
                     <p className="mt-2 text-xs text-elfia-muted">
-                      Ordering as a guest, which is fine.{" "}
-                      <Link href="/account" className="underline hover:text-elfia-deep">Sign in</Link> if you would rather keep it in an account.
+                      Already have an account?{" "}
+                      <Link href="/account" className="underline hover:text-elfia-deep">Sign in</Link> and this order goes in it.
                     </p>
                   )}
                 </div>
@@ -261,6 +261,12 @@ export default function Checkout() {
                 <label className="block">
                   <span className={labelClass}>Email (optional, for order updates and your order link)</span>
                   <input className={inputClass} value={form.email} onChange={set("email")} type="email" maxLength={200} autoComplete="email" />
+                  {/* v1.65.0 — said before it happens, not after. */}
+                  {meChecked && !me && (
+                    <span className="mt-1.5 block text-xs leading-relaxed text-elfia-muted">
+                      New to ELFIA? We make your account from this email and send you a link to set a password. Leave it empty to order without one.
+                    </span>
+                  )}
                 </label>
                 <label className="block">
                   <span className={labelClass}>Order notes (optional)</span>

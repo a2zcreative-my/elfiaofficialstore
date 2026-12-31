@@ -7,6 +7,10 @@
  * (which prefill checkout) and every order the account owns, on any device.
  * An account is never required to buy.
  *
+ * v1.65.0 — an order placed with an email makes the account by itself, with no
+ * password. The link in the order's email opens this page at #set=…, where one
+ * is chosen; "Forgot it, or never set one?" sends a new link.
+ *
  * v1.4.0 — this is now the app's Profile tab, in the shape the CEO showed:
  * a greeting card, the four order states as tappable tiles with live counts,
  * quick access, and the member benefits. The benefits listed are the ones the
@@ -47,7 +51,11 @@ export default function AccountPage() {
   /* v1.44.0 — "No orders yet" must never show while the orders are still on
      their way; the list draws skeleton rows until the first answer lands. */
   const [ordersLoaded, setOrdersLoaded] = useState(false);
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "link">("signin");
+  /* v1.65.0 — the token from a password link, while there is one to spend. */
+  const [link, setLink] = useState("");
+  const [linkSent, setLinkSent] = useState(false);
+  const go = (next: typeof mode) => { setMode(next); setError(""); setLinkSent(false); setLink(""); };
   const [form, setForm] = useState({ name: "", email: "", password: "", phone: "", website: "" });
   /* v1.56.0 — the address line by line, for sign-up and for saved details. */
   const [parts, setParts] = useState<AddressParts>(EMPTY_ADDRESS);
@@ -85,6 +93,11 @@ export default function AccountPage() {
   }, []);
 
   useEffect(() => {
+    /* Taken out of the address bar at once: it opens the account, and an
+       address bar gets screenshotted and shared. */
+    const token = window.location.hash.match(/^#set=([a-f0-9]{64})$/)?.[1];
+    if (token) { setLink(token); window.history.replaceState(null, "", window.location.pathname); }
+    else if (window.location.hash === "#link") setMode("link");
     void fetch("/api/v1/auth/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((j: { customer: Account } | null) => {
@@ -96,21 +109,34 @@ export default function AccountPage() {
       .then((j: StoreConfig | null) => setConfig(j)).catch(() => null);
   }, [loadOrders]);
 
-  const submit = async (e: React.FormEvent) => {
+  const askForLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode === "signup" && addressBad(e.currentTarget as HTMLElement)) return;
     setBusy(true); setError("");
     try {
-      const r = await fetch(`/api/v1/auth/${mode === "signup" ? "signup" : "login"}`, {
+      const r = await fetch("/api/v1/auth/password-link", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: form.email }),
+      });
+      if (r.ok) setLinkSent(true);
+      else setError(((await r.json()) as { error?: { message?: string } }).error?.message ?? "Something went wrong.");
+    } catch { setError("Network problem — please try again."); }
+    setBusy(false);
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!link && mode === "signup" && addressBad(e.currentTarget as HTMLElement)) return;
+    setBusy(true); setError("");
+    try {
+      const r = await fetch(`/api/v1/auth/${link ? "password" : mode === "signup" ? "signup" : "login"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(mode === "signup" ? { ...form, ...(addressBlank(parts) ? {} : { address: formatAddress(parts), address_parts: parts }), marketing } : { email: form.email, password: form.password }),
+        body: JSON.stringify(link ? { token: link, password: form.password } : mode === "signup" ? { ...form, ...(addressBlank(parts) ? {} : { address: formatAddress(parts), address_parts: parts }), marketing } : { email: form.email, password: form.password }),
       });
       const j = (await r.json()) as { customer?: Account; error?: { message?: string } };
       if (!r.ok || !j.customer) { setError(j.error?.message ?? "Something went wrong."); setBusy(false); return; }
       setMe(j.customer); showAddress(j.customer.address);
       setForm({ name: "", email: "", password: "", phone: "", website: "" });
-      setMode("signin"); setShowPassword(false); setAddAddress(false);
+      go("signin"); setShowPassword(false); setAddAddress(false);
       void loadOrders();
     } catch { setError("Network problem — please try again."); }
     setBusy(false);
@@ -213,6 +239,61 @@ export default function AccountPage() {
 
   const freeAbove = config && config.free_above_cents > 0 ? fmtRM(config.free_above_cents) : null;
 
+  const passwordBox = (isNew: boolean) => (
+    <div>
+      <label htmlFor="password" className={labelClass}>{link ? "New password" : "Password"}{isNew ? " (at least 8 characters)" : ""}</label>
+      <div className="relative">
+        <input id="password" type={showPassword ? "text" : "password"} className={`${inputClass} pr-16`} value={form.password}
+          required minLength={isNew ? 8 : 1} maxLength={200} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          autoComplete={isNew ? "new-password" : "current-password"}
+          onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
+        <button type="button" onClick={() => setShowPassword((v) => !v)} aria-pressed={showPassword} aria-label="Show password"
+          className="absolute inset-y-0 right-0 px-4 text-xs font-semibold text-elfia-deep">
+          {showPassword ? "Hide" : "Show"}
+        </button>
+      </div>
+    </div>
+  );
+  const quiet = "py-1 font-semibold text-elfia-deep underline underline-offset-4";
+
+  /* --------------------------------- choosing a password, or asking to (v1.65.0) */
+  if (link || (me === null && mode === "link")) {
+    return (
+      <main className="px-5 py-10 sm:px-6 sm:py-16">
+        <div className="mx-auto w-full max-w-sm">
+          <h1 className="text-center text-3xl font-bold text-elfia-ink">
+            {link ? "Set your password" : linkSent ? "Check your email" : "Get a password link"}
+          </h1>
+          <p role={linkSent ? "status" : undefined} className="mt-2 text-center text-sm text-elfia-body">
+            {link ? "Then your orders and address are here whenever you sign in."
+              : linkSent ? <>If <span className="font-semibold break-words text-elfia-ink">{form.email}</span> has an ELFIA account, a link to set the password is on its way. Look in spam too.</>
+              : "Forgot it, or ordered with your email and never set one? We will email you a link."}
+          </p>
+          {!linkSent && (
+            <form onSubmit={link ? submit : askForLink} className="mt-8 space-y-4">
+              {link ? passwordBox(true) : (
+                <label className="block">
+                  <span className={labelClass}>Email</span>
+                  <input type="email" className={inputClass} value={form.email} required maxLength={200} autoComplete="email"
+                    onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
+                </label>
+              )}
+              {error && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}
+              <button type="submit" className={`${btnClass} w-full`} disabled={busy}>
+                {busy ? "Please wait…" : link ? "Save and sign in" : "Email me a link"}
+              </button>
+            </form>
+          )}
+          <p className="mt-6 text-center text-sm text-elfia-body">
+            {link && error
+              ? <button type="button" onClick={() => { setMe(null); go("link"); }} className={quiet}>Get a new link</button>
+              : <button type="button" onClick={() => go("signin")} className={quiet}>{link && me ? "Keep my current password" : "Back to sign in"}</button>}
+          </p>
+        </div>
+      </main>
+    );
+  }
+
   /* ---------------------------------------------------------- signed out */
   if (me === null) {
     return (
@@ -243,19 +324,7 @@ export default function AccountPage() {
               <input type="email" className={inputClass} value={form.email} required maxLength={200} autoComplete="email"
                 onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
             </label>
-            <div>
-              <label htmlFor="password" className={labelClass}>Password{mode === "signup" ? " (at least 8 characters)" : ""}</label>
-              <div className="relative">
-                <input id="password" type={showPassword ? "text" : "password"} className={`${inputClass} pr-16`} value={form.password}
-                  required minLength={mode === "signup" ? 8 : 1} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
-                <button type="button" onClick={() => setShowPassword((v) => !v)} aria-pressed={showPassword} aria-label="Show password"
-                  className="absolute inset-y-0 right-0 px-4 text-xs font-semibold text-elfia-deep">
-                  {showPassword ? "Hide" : "Show"}
-                </button>
-              </div>
-            </div>
+            {passwordBox(mode === "signup")}
             {mode === "signup" && (
               <>
                 <label className="block">
@@ -287,15 +356,18 @@ export default function AccountPage() {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-elfia-body">
+          <p className="mt-5 text-center text-sm">
+            <button type="button" onClick={() => go("link")} className={quiet}>Forgot your password, or never set one?</button>
+          </p>
+          <p className="mt-3 text-center text-sm text-elfia-body">
             {mode === "signin" ? "New to ELFIA?" : "Already have an account?"}{" "}
-            <button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); }}
-              className="py-1 font-semibold text-elfia-deep underline underline-offset-4">
+            <button type="button" onClick={() => go(mode === "signin" ? "signup" : "signin")}
+              className={quiet}>
               {mode === "signin" ? "Create an account" : "Sign in"}
             </button>
           </p>
           <p className="mt-6 border-t border-elfia-line pt-6 text-center text-xs text-elfia-muted">
-            No account needed to order.{" "}
+            No need to sign up first. Order with your email and we make your account.{" "}
             <Link href="/track" className="font-semibold text-elfia-deep underline underline-offset-4">Track an order</Link>
           </p>
         </div>

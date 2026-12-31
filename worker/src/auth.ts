@@ -4,8 +4,8 @@
  * WHAT AN ACCOUNT IS AND IS NOT
  *   It is a convenience: a saved address, and an order history that follows
  *   the customer to a new phone. It is NOT a gate — guest checkout is
- *   untouched, and an order carries `customer_id` only when the buyer
- *   happened to be signed in.
+ *   untouched, and an order carries `customer_id` only when the buyer was
+ *   signed in, or when the order made them an account (v1.65.0, below).
  *
  * PASSWORDS never reach the database. PBKDF2-SHA256 at 100,000 iterations —
  * the Cloudflare platform maximum, see the note on PBKDF2_ITER — with a fresh
@@ -220,12 +220,87 @@ export function adminCookie(token: string | null, url: URL): string {
   return `${ADMIN_COOKIE}=${token ?? ""}; Path=/api/v1/admin; HttpOnly;${secure} SameSite=Strict; Max-Age=${token ? ADMIN_HOURS * 3600 : 0}`;
 }
 
+/* ------------------------------------- accounts made by an order (v1.65.0) */
+
+/**
+ * The owner: "should auto create their account once they insert the email when
+ * they want to purchase the product".
+ *
+ * Typing an address does not prove it is yours. So the account an order makes
+ * has NO password: nobody can sign in to it, the buyer's own browser included,
+ * until someone opens the link sent to that address and chooses one. Without
+ * that, ordering under a stranger's address would hand over whatever the
+ * stranger orders later.
+ *
+ * Returns the account the order belongs in, or null when it stays a guest
+ * order: the address already has an account with a password (its owner signs in
+ * for that), or the database said no. An order is never lost to an account.
+ */
+export async function accountForOrder(
+  env: Env, who: { email: string; name: string; phone: string; address: string },
+): Promise<number | null> {
+  const email = normaliseEmail(who.email);
+  try {
+    await env.DB.prepare(
+      `INSERT INTO customers (email, name, phone, phone_digits, address, pw_hash, pw_salt, pw_iter)
+       VALUES (?1, ?2, ?3, ?4, ?5, '', '00', ?6) ON CONFLICT(email) DO NOTHING`,
+    ).bind(email, who.name, who.phone, normalisePhone(who.phone), who.address, PBKDF2_ITER).run();
+    const row = await env.DB.prepare(`SELECT id FROM customers WHERE email = ?1 AND pw_hash = ''`)
+      .bind(email).first<{ id: number }>();
+    return row?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Kept in sync_state like the admin sessions, so there is no migration: the
+    key holds the token's hash, the value when it ends and whose it is. */
+export const PASSWORD_LINK_DAYS = 7;
+const linkRow = async (token: string): Promise<string> => `password_link:${await sha256Hex(token)}`;
+
+/** A link that sets a password. Send it to the account's own address ONLY. */
+export async function createPasswordLink(env: Env, customerId: number): Promise<string> {
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+  await env.DB.prepare(`INSERT INTO sync_state (key, value) VALUES (?1, ?2)`)
+    .bind(await linkRow(token), `${Date.now() + PASSWORD_LINK_DAYS * 24 * 3600_000}.${customerId}`).run();
+  return token;
+}
+
+/**
+ * Set the password the link allows, or null if the link is spent or too old.
+ *
+ * Opening it proves the address, so guest orders placed with that address join
+ * the account. Every other link and every open session ends: whoever was in
+ * before did not have to prove anything.
+ */
+export async function spendPasswordLink(env: Env, token: string, password: string): Promise<Customer | null> {
+  const { hash, salt, iter } = await hashPassword(password);
+  /* Deleting IS the claim: two presses cannot both spend one link. */
+  const spent = await env.DB.prepare(`DELETE FROM sync_state WHERE key = ?1 RETURNING value`)
+    .bind(await linkRow(token)).first<{ value: string }>();
+  const [expires, id] = (spent?.value ?? "").split(".").map(Number);
+  if (!expires || !id || expires <= Date.now()) return null;
+  const me = await env.DB.prepare(
+    `UPDATE customers SET pw_hash = ?1, pw_salt = ?2, pw_iter = ?3, last_login_at = datetime('now') WHERE id = ?4
+     RETURNING id, email, name, phone, phone_digits, address, created_at`,
+  ).bind(hash, salt, iter, id).first<Customer>();
+  if (!me) return null;
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM sessions WHERE customer_id = ?1`).bind(id),
+    env.DB.prepare(`DELETE FROM sync_state WHERE key LIKE 'password_link:%' AND value LIKE ?1`).bind(`%.${id}`),
+    env.DB.prepare(`UPDATE orders SET customer_id = ?1 WHERE customer_id IS NULL AND lower(trim(email)) = ?2`).bind(id, me.email),
+  ]);
+  return me;
+}
+
 /* ----------------------------------------------------------- housekeeping */
 
 /** Expired sessions and stale rate-limit rows, swept on the cron. */
 export async function sweepAuth(env: Env): Promise<void> {
   await env.DB.prepare(`DELETE FROM sessions WHERE expires_at <= datetime('now')`).run().catch(() => null);
   await env.DB.prepare(`DELETE FROM rate_limits WHERE window_start <= datetime('now', '-1 day')`).run().catch(() => null);
+  await env.DB.prepare(`DELETE FROM sync_state WHERE key LIKE 'password_link:%' AND CAST(value AS INTEGER) <= ?1`)
+    .bind(Date.now()).run().catch(() => null);
 }
 
 export const normalisePhone = (v: string | null | undefined): string => (v ?? "").replace(/\D/g, "");

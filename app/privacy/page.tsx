@@ -14,15 +14,16 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <Policy title="Privacy policy" updated="26 December 2026">
+    <Policy title="Privacy policy" updated="31 December 2026">
       <section>
         <h2 className="text-lg font-bold text-elfia-deep">Privacy notice (PDPA 2010)</h2>
         <p className="mt-2">
           <strong>What we collect.</strong> When you order: your name, phone
           number, delivery address, and email if you give one — plus your
-          payment receipt if you upload it. If you create an account: the
-          same details and a password (stored only as a secure hash — we
-          cannot read it).
+          payment receipt if you upload it. If you give an email, we also
+          make you an account with these details, and email you a link to set
+          a password. If you create an account yourself: the same details.
+          Your password is stored only as a secure hash — we cannot read it.
         </p>
         <p className="mt-2">
           <strong>Why.</strong> To deliver your order, confirm payment, email you
@@ -60,8 +61,10 @@ export default function Page() {
           <strong>Apa yang kami kumpul.</strong> Semasa anda membuat
           pesanan: nama, nombor telefon, alamat penghantaran, dan emel jika
           diberikan — serta resit pembayaran jika anda muat naik. Jika anda
-          membuka akaun: butiran yang sama dan kata laluan (disimpan sebagai
-          cincangan selamat sahaja — kami tidak dapat membacanya).
+          memberikan emel, kami juga membuka akaun untuk anda dengan butiran
+          ini dan menghantar pautan untuk menetapkan kata laluan. Jika anda
+          membuka akaun sendiri: butiran yang sama. Kata laluan disimpan
+          sebagai cincangan selamat sahaja — kami tidak dapat membacanya.
         </p>
         <p className="mt-2">
           <strong>Tujuan.</strong> Untuk menghantar pesanan anda, mengesahkan
