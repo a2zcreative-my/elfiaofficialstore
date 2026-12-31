@@ -1,3 +1,27 @@
+## v1.66.2 (31-12-2026) — A quieter account page, and a shade that flies
+
+The owner, of /account on a computer: "seem not so minimalist and too much
+space gap in the web view".
+
+- On a computer the account page is two columns: orders under a line of tabs,
+  and the saved details beside them, closed until Ubah (Edit). Adding an earlier
+  order opens on a press too.
+- New collection, quick access and member benefits are left out there: the menu,
+  the top bar and the footer already say them. The phone page is unchanged.
+- The sign-in page sits higher and closer, and on a tall screen the footer ends
+  at the bottom of the window.
+
+The owner then drew the tap on Quick order: the shade "flying along a soft
+dashed arc" with a "+1" into the gift box.
+
+- That is what it does now, on /quick and /cart. The box gives and glows when it
+  lands, and +1 stands beside the line it went to (over the box on a phone). The
+  order still changes at the tap, so nothing waits for the picture.
+- With "reduce motion" on, nothing flies, as before.
+- ELFIA is printed on the circle behind each model on Quick order. The owner:
+  "background seem not appear the Elfia."
+- No database change.
+
 ## v1.66.1 (31-12-2026) — Product descriptions in Bahasa Malaysia
 
 The owner: "write the product descriptions in BM for me."

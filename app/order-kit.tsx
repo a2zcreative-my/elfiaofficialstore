@@ -102,24 +102,37 @@ const pieceWord = (n: number, t: Say): string => t(`${n} helai`, `${n} piece${n 
    above her head, as parts of the circle's width. */
 const SWATCH_ZOOM = 2.1;
 const SWATCH_HEADROOM = 0.1;
+/* v1.66.2 — the same with ELFIA printed above her: she stands a little further
+   back and lower, so the name is read whole and never behind her head. */
+const NAMED_ZOOM = 1.85;
+const NAMED_HEADROOM = 0.245;
 
 /** The model in the catalogue's circle, in close on the scarf. A photo that is
     not a cut-out (it has its own background) simply fills the circle. */
-export function Swatch({ p, sizes = "130px", dim = false, plain = false, className = "" }: {
+export function Swatch({ p, sizes = "130px", dim = false, plain = false, named = false, className = "" }: {
   p: Product; sizes?: string; dim?: boolean;
   /** No circle behind her: the cut-out alone, for the shade palette. */
-  plain?: boolean; className?: string;
+  plain?: boolean;
+  /** ELFIA on the circle behind her. For the big ones: it cannot be read in the
+      small circle beside a line. */
+  named?: boolean; className?: string;
 }) {
   const k = p.image_key;
   const known = k ? (LOOKS as Record<string, Look>)[k] : undefined;
   const [found, setFound] = useState<{ k: string; look: Look | null } | null>(null);
   const look = known ?? (found && found.k === k ? found.look : null);
+  const zoom = named ? NAMED_ZOOM : SWATCH_ZOOM, room = named ? NAMED_HEADROOM : SWATCH_HEADROOM;
   return (
     <span className={`relative block aspect-square overflow-hidden ${plain && k ? "" : "rounded-full bg-elfia-mauve"} ${className}`}>
+      {/* A photo with its own background fills the circle and covers this. */}
+      {named && look && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img src="/logo.png" alt="" className="absolute top-[8.5%] left-1/2 h-auto w-[50%] -translate-x-1/2 opacity-60" />
+      )}
       {k ? (
         <span className={look ? "absolute top-0 left-0 block w-full origin-top-left" : "absolute inset-0 block"}
           style={look ? {
-            transform: `translate(${((0.5 - look.x * SWATCH_ZOOM) * 100).toFixed(2)}%, ${(((SWATCH_HEADROOM - SWATCH_ZOOM * look.top) / look.tall) * 100).toFixed(2)}%) scale(${SWATCH_ZOOM})`,
+            transform: `translate(${((0.5 - look.x * zoom) * 100).toFixed(2)}%, ${(((room - zoom * look.top) / look.tall) * 100).toFixed(2)}%) scale(${zoom})`,
           } : undefined}>
           <Photo k={k} alt="" sizes={sizes}
             className={`${look ? "block h-auto w-full" : "h-full w-full object-cover object-top"} ${dim ? "opacity-45" : ""}`}
@@ -238,7 +251,7 @@ function toneName(tone: string): ToneWord {
 export function OrderBox({ pieces = 0, className = "" }: { pieces?: number; className?: string }) {
   return (
     <span data-order-box className={`relative block w-16 shrink-0 ${className}`} aria-hidden>
-      <svg key={`box-${pieces}`} viewBox="0 0 128 92" className={`block h-auto w-full ${pieces > 0 ? "animate-pop" : ""}`}>
+      <svg viewBox="0 0 128 92" className="block h-auto w-full">
         <ellipse cx="65" cy="80" rx="54" ry="8" fill="#330a0f" opacity="0.13" />
         {/* the box: its left side, its right side, the lid's edge, the lid */}
         <path d="M10 40 58 58v28L10 65Z" fill="#dccfc0" />
@@ -266,10 +279,18 @@ export function OrderBox({ pieces = 0, className = "" }: { pieces?: number; clas
   );
 }
 
-/** A picked shade leaves its circle and lands in the box. Written straight to
-    the page: the copy lives for half a second and React need not know about
-    it. With "reduce motion" on, or no box in view, nothing flies. */
-function fly(from: HTMLElement | null): void {
+/** A picked shade leaves its circle and lands in the box, as the owner drew it
+    (v1.66.2): her picture, ringed in white, follows a dashed arc to the parcel,
+    the order lights up, and a green "+1" points at the line it went to.
+
+    Written straight to the page: all of it lives in one layer for about two
+    seconds and React need not know about it. The order itself changes at the
+    tap, not at the landing, so nothing waits for this. With "reduce motion" on,
+    or no box in view, nothing flies. */
+const FLIGHT = 780;
+let landed: HTMLElement | null = null;
+
+function fly(from: HTMLElement | null, id: number): void {
   if (!from || typeof from.animate !== "function") return;
   /* Inside the order sheet the box is behind the sheet: nothing to land in. */
   if (from.closest('[role="dialog"]')) return;
@@ -277,23 +298,102 @@ function fly(from: HTMLElement | null): void {
   const to = [...document.querySelectorAll<HTMLElement>("[data-order-box]")].find((el) => el.getClientRects().length > 0);
   if (!to) return;
   const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
-  const ghost = from.cloneNode(true) as HTMLElement;
-  Object.assign(ghost.style, {
-    position: "fixed", left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px`,
-    margin: "0", zIndex: "60", pointerEvents: "none",
-  });
-  document.body.appendChild(ghost);
-  const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-  const dy = b.top + b.height * 0.3 - (a.top + a.height / 2);
+  const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  const bx = b.left + b.width / 2, by = b.top + b.height * 0.4;
+  /* One bend. It is level with the higher end or above it, so the arc rises
+     first and comes to the box from the side (desktop) or from above (phone). */
+  const cx = ax + (bx - ax) * 0.45, cy = Math.min(ay, by) - (by > ay ? 70 : 12);
+  const at = (t: number): [number, number] => [
+    (1 - t) ** 2 * ax + 2 * (1 - t) * t * cx + t * t * bx,
+    (1 - t) ** 2 * ay + 2 * (1 - t) * t * cy + t * t * by,
+  ];
+
+  const layer = document.createElement("div");
+  layer.setAttribute("aria-hidden", "true");
+  layer.className = "pointer-events-none fixed inset-0 z-[60] overflow-hidden";
+  document.body.appendChild(layer);
+
+  /* The arc, from the edge of her circle to just short of the box. */
+  const far = Math.hypot(bx - ax, by - ay);
+  if (far > a.width) {
+    const start = (a.width * 0.45) / far, end = 1 - (b.width * 0.75) / far;
+    const dots = Array.from({ length: 33 }, (_, i) => at(start + ((end - start) * i) / 32).map((n) => n.toFixed(1)).join(" "));
+    const [ex, ey] = at(end), [px, py] = at(end - 0.02);
+    const turn = (Math.atan2(ey - py, ex - px) * 180) / Math.PI;
+    layer.innerHTML = `<svg class="absolute inset-0 h-full w-full" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M${dots.join("L")}" stroke="#fff" stroke-opacity=".55" stroke-width="9" />
+      <path d="M${dots.join("L")}" stroke="#b98aa4" stroke-width="2.5" stroke-dasharray="7 8" data-dash />
+      <path d="M-8 -7 1 0-8 7" stroke="#b98aa4" stroke-width="2.5" transform="translate(${ex.toFixed(1)} ${ey.toFixed(1)}) rotate(${turn.toFixed(1)})" />
+    </svg>`;
+    layer.firstElementChild?.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: FLIGHT + 180, fill: "both" });
+    layer.querySelector("[data-dash]")?.animate([{ strokeDashoffset: 45 }, { strokeDashoffset: 0 }], { duration: FLIGHT + 180 });
+  }
+
+  /* Her picture. She shrinks as she leaves, holds, and tucks into the box. */
   const small = Math.max(0.16, (b.width * 0.5) / a.width);
-  const run = ghost.animate([
-    { transform: "translate(0, 0) scale(1)", opacity: 1 },
-    { transform: `translate(${dx * 0.45}px, ${dy * 0.35 - 36}px) scale(${(1 + small) / 2})`, opacity: 1, offset: 0.5 },
-    { transform: `translate(${dx}px, ${dy}px) scale(${small})`, opacity: 0.5 },
-  ], { duration: 520, easing: "cubic-bezier(0.4, 0, 0.6, 1)" });
-  const done = () => ghost.remove();
-  run.onfinish = done;
-  run.oncancel = done;
+  const mid = Math.max(small, Math.min(0.68, 84 / a.width));
+  const size = (t: number) => (t < 0.4 ? 1 + (mid - 1) * (t / 0.4) : t < 0.75 ? mid : mid + (small - mid) * ((t - 0.75) / 0.25));
+  const steps = Array.from({ length: 25 }, (_, i) => {
+    const t = (1 - Math.cos((Math.PI * i) / 24)) / 2, [x, y] = at(t);
+    return { transform: `translate(${(x - ax).toFixed(1)}px, ${(y - ay).toFixed(1)}px) scale(${size(t).toFixed(3)})`, opacity: t > 0.93 ? 0.4 : 1 };
+  });
+  const place = { position: "absolute", left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px`, margin: "0", borderRadius: "50%" };
+  /* The blur that follows her is one soft mauve disc, a moment behind. */
+  const blur = document.createElement("span");
+  Object.assign(blur.style, place, { background: "#cba9bc", filter: "blur(14px)", opacity: "0" });
+  blur.animate(steps.map((s) => ({ ...s, opacity: 0.5 })), { duration: FLIGHT, delay: 70 });
+  const ghost = from.cloneNode(true) as HTMLElement;
+  Object.assign(ghost.style, place, { boxShadow: "0 0 0 5px #fff, 0 14px 26px rgb(51 10 15 / 0.22)" });
+  layer.append(blur, ghost);
+
+  const run = ghost.animate(steps, { duration: FLIGHT, fill: "forwards" });
+  run.oncancel = () => layer.remove();
+  run.onfinish = () => {
+    ghost.remove();
+    land(to, id, layer);
+  };
+}
+
+/** The landing: the box gives, the order is ringed with light, "+1" shows. */
+function land(box: HTMLElement, id: number, layer: HTMLElement): void {
+  if (!box.isConnected) { layer.remove(); return; }
+  box.animate([{ transform: "scale(1)" }, { transform: "scale(1.16)", offset: 0.35 }, { transform: "scale(0.97)", offset: 0.7 }, { transform: "scale(1)" }], { duration: 420, easing: "ease-out" });
+  const b = box.getBoundingClientRect();
+  const glow = document.createElement("span");
+  const wide = b.width * 1.7;
+  Object.assign(glow.style, {
+    position: "absolute", left: `${b.left + (b.width - wide) / 2}px`, top: `${b.top + (b.height - wide) / 2}px`, width: `${wide}px`, height: `${wide}px`, borderRadius: "50%",
+    border: "2px solid rgb(226 184 138 / 0.75)", boxShadow: "0 0 22px 6px rgb(240 205 160 / 0.6), inset 0 0 18px 2px rgb(240 205 160 / 0.45)",
+  });
+  glow.animate([{ transform: "scale(0.55)", opacity: 0 }, { transform: "scale(0.95)", opacity: 1, offset: 0.35 }, { transform: "scale(1.12)", opacity: 0 }], { duration: 800, easing: "ease-out", fill: "both" });
+  layer.append(glow);
+
+  /* On a computer the whole order lights up, and "+1" stands at the edge of it,
+     level with the line it went to. On a phone it stands over the box. */
+  const panel = box.closest("aside");
+  const p = panel?.getBoundingClientRect();
+  if (panel) {
+    const ring = (alpha: number) => ({ outline: `3px solid rgb(255 255 255 / ${alpha})`, outlineOffset: "7px", borderRadius: "16px", boxShadow: `0 0 0 9px rgb(240 205 160 / ${alpha * 0.4})` });
+    panel.animate([ring(0), { ...ring(1), offset: 0.25 }, { ...ring(1), offset: 0.55 }, ring(0)], { duration: 1200, easing: "ease-out" });
+  }
+  const line = panel?.querySelector<HTMLElement>(`[data-line="${id}"]`);
+  const view = line?.closest<HTMLElement>("[data-lines]")?.getBoundingClientRect();
+  const l = line?.getBoundingClientRect();
+  const y = l && view ? Math.min(Math.max(l.top + 36, view.top + 20), view.bottom - 20) : b.top - 12;
+  /* Tapped again before the last one went: one "+1" at a time. The whole layer
+     goes, not only its pill: a removed element's animation never says it ended. */
+  landed?.remove();
+  landed = layer;
+  const pill = document.createElement("span");
+  pill.className = "absolute flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 py-1 pr-3 pl-1.5 text-sm font-bold text-elfia-ink shadow-md";
+  Object.assign(pill.style, p && l ? { right: `${document.documentElement.clientWidth - p.left - 14}px`, top: `${y - 16}px` } : { left: `${b.left + b.width / 2 - 8}px`, top: `${b.top - 40}px` });
+  pill.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#047857"/><path d="m7 12.500 3.500 3.500 6.500-7.500" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>+1';
+  layer.append(pill);
+  pill.animate([
+    { opacity: 0, transform: "translateY(8px) scale(0.8)" }, { opacity: 1, transform: "none", offset: 0.15 },
+    { opacity: 1, transform: "none", offset: 0.8 }, { opacity: 0, transform: "translateY(-6px)" },
+  ], { duration: 1300, easing: "ease-out", fill: "both" });
+  setTimeout(() => { layer.remove(); if (landed === layer) landed = null; }, 1350);
 }
 
 /* ---------- one shade on the shelf ---------- */
@@ -322,7 +422,7 @@ export function Tile({ p, qty, ground = "cream", price = true }: {
   }, [said]);
   const add = () => {
     const result = addOne(p);
-    if (result === "added") { fly(circle.current); setSaid(""); }
+    if (result === "added") { fly(circle.current, p.id); setSaid(""); }
     else setSaid(result === "max" ? t(`Hanya ada ${maxQty(p)}`, `Only ${maxQty(p)} available`) : t(`Maksimum ${CART_MAX_LINES} jenis barang setiap pesanan`, `An order holds ${CART_MAX_LINES} different items`));
   };
   const ring = ground === "veil" ? "ring-elfia-veil" : "ring-elfia-cream";
@@ -334,7 +434,7 @@ export function Tile({ p, qty, ground = "cream", price = true }: {
           aria-label={out ? t(`${shade}, habis dijual`, `${shade}, sold out`)
             : t(`Tambah ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} dalam pesanan anda` : ""}`, `Add ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} in your order` : ""}`)}
           className="block w-full rounded-full transition-transform active:scale-95 disabled:active:scale-100">
-          <span ref={circle} className="block"><Swatch p={p} dim={out} /></span>
+          <span ref={circle} className="block"><Swatch p={p} dim={out} named /></span>
           {!out && (
             <span key={qty} aria-hidden
               className={`${dot} right-0 font-bold ${qty ? "animate-pop bg-elfia-deep text-white" : "bg-white text-elfia-deep"}`}>
@@ -417,7 +517,7 @@ export function OrderLines({ rows }: { rows: OrderRow[] }) {
         const max = maxQty(product);
         const each = t(`${fmtRM(product.price_cents)}/${isAddOn(product) ? "unit" : "helai"}`, `${fmtRM(product.price_cents)} each`);
         return (
-          <li key={line.id}
+          <li key={line.id} data-line={line.id}
             className="grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3.5 @md:grid-cols-[2.75rem_minmax(0,1fr)_auto_minmax(4.75rem,auto)] @md:gap-x-4 @md:gap-y-0">
             <Link href={`/p?id=${product.id}`} aria-label={shade}
               className="col-start-1 row-span-2 row-start-1 self-start @md:self-center">
