@@ -301,7 +301,7 @@ export default function OrderPage({ showOrder = false }: { showOrder?: boolean }
               </div>
             </div>
             <FreeDelivery order={order} config={config} priced={products !== null} strip className="shrink-0" />
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div data-lines className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <OrderBody order={order} products={all} loading={loading} pad="px-6" band="bg-white" />
             </div>
             <div className="shrink-0"><OrderFoot order={order} config={config} pad="px-6" /></div>

@@ -19,6 +19,12 @@
  * because ELFIA does not keep either and a number that means nothing is worse
  * than no number.
  *
+ * v1.66.2 — the owner, of this page on a computer: "seem not so minimalist and
+ * too much space gap". From lg up it is two columns: orders under a line of
+ * tabs, and the saved details beside them, closed until Edit. What the menu,
+ * top bar and footer already say there (new collection, quick access, member
+ * benefits) shows on a phone only, where the CEO's Profile tab is unchanged.
+ *
  * The session lives in an HttpOnly cookie the Worker sets, so no token is
  * readable by scripts on this page — there is nothing here for an XSS to
  * steal.
@@ -46,6 +52,29 @@ const BUCKETS: { key: string; label: Bi; icon: IconName; match: (s: string) => b
   { key: "to_receive", label: { ms: "Untuk Diterima", en: "To Receive" }, icon: "truck", match: (s) => s === "shipped" },
   { key: "completed", label: { ms: "Selesai", en: "Completed" }, icon: "check", match: (s) => s === "completed" },
 ];
+
+/* v1.66.2 — shared by the page and its skeleton, so one lands on the other.
+   The last row takes the slack, so long details never push the orders apart. */
+const COLUMNS = "mx-auto w-full max-w-3xl lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_1fr] lg:gap-x-16 lg:gap-y-6";
+const GREETING = "flex items-center gap-3.5 rounded-3xl bg-elfia-blush p-4 ring-1 ring-elfia-line sm:p-5 lg:col-span-2 lg:items-end lg:border-b lg:border-elfia-line lg:bg-transparent lg:px-0 lg:pt-0 lg:pb-5 lg:ring-0";
+
+/* The footer brings its own space above it. 360px is the header, that space and
+   the footer, so on a tall screen the footer ends at the bottom, not short of it. */
+const SCREEN = "lg:min-h-[calc(100dvh-360px)] lg:pb-0";
+
+const OrdersSkeleton = () => (
+  <>
+    <SkelRows rows={3} className="mt-3 lg:hidden" />
+    <div className="hidden lg:block" aria-hidden>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="flex h-[57px] items-center justify-between border-b border-elfia-line">
+          <Skel className="h-4 w-48" />
+          <Skel className="h-4 w-36" />
+        </div>
+      ))}
+    </div>
+  </>
+);
 
 export default function AccountPage() {
   const { lang, t } = useLang();
@@ -86,6 +115,10 @@ export default function AccountPage() {
   const [claim, setClaim] = useState({ order_number: "", phone: "" });
   const [claimMsg, setClaimMsg] = useState("");
   const [bucket, setBucket] = useState<string | null>(null);
+  /* v1.66.2 — on a computer only; a phone shows both forms as it always has.
+     `editing` keeps the details as they were, for Cancel. */
+  const [editing, setEditing] = useState<Account | null>(null);
+  const [claiming, setClaiming] = useState(false);
   const [config, setConfig] = useState<StoreConfig | null>(null);
   const wishes = useWishlist();
 
@@ -159,7 +192,7 @@ export default function AccountPage() {
     });
     if (r.ok) {
       const { customer } = (await r.json()) as { customer: Account };
-      setMe(customer); showAddress(customer.address); setSaved(t("Disimpan.", "Saved."));
+      setMe(customer); showAddress(customer.address); setSaved(t("Disimpan.", "Saved.")); setEditing(null);
     }
     setBusy(false);
   };
@@ -191,6 +224,13 @@ export default function AccountPage() {
     await fetch("/api/v1/auth/logout", { method: "POST" });
     clearDraft(); // a half-filled checkout holds their name and address
     setMe(null); showAddress(null); setOrders([]); setOrdersLoaded(false);
+    setEditing(null); setClaiming(false); setSaved(""); setBucket(null);
+  };
+
+  const cancelEdit = () => {
+    if (!editing || me === null || me === "loading") return;
+    setMe({ ...me, name: editing.name, phone: editing.phone });
+    showAddress(editing.address); setEditing(null);
   };
 
   /* v1.44.0 — skeleton until the first fetch lands. Drawn in the signed-in
@@ -199,21 +239,22 @@ export default function AccountPage() {
      of its own shape rather than replacing a sentence. */
   if (me === "loading") {
     return (
-      <main className="px-4 py-4 sm:px-6 sm:py-10" aria-busy="true">
-        <div className="mx-auto w-full max-w-3xl">
-          <div className="flex items-center gap-3.5 rounded-3xl bg-elfia-blush p-4 ring-1 ring-elfia-line sm:p-5">
-            <Skel className="h-12 w-12 shrink-0 rounded-full bg-white/80" />
+      <main className={`px-4 py-4 sm:px-6 sm:py-10 ${SCREEN}`} aria-busy="true">
+        <div className={COLUMNS}>
+          <div className={GREETING}>
+            <Skel className="h-12 w-12 shrink-0 rounded-full bg-white/80 lg:hidden" />
             <div className="min-w-0 flex-1">
-              <Skel className="h-4 w-40 bg-white/80" />
-              <Skel className="mt-2 h-3 w-52 bg-white/80" />
+              <Skel className="h-4 w-40 bg-white/80 lg:h-10 lg:w-60" />
+              <Skel className="mt-2 h-3 w-52 bg-white/80 lg:h-4" />
             </div>
             <Skel className="h-8 w-20 shrink-0 rounded-full bg-white/80" />
           </div>
-          <section className="mt-5">
-            <div className="mb-3 flex items-end justify-between">
-              <Skel className="h-4 w-24" />
+          <section className="mt-5 lg:mt-0">
+            <div className="mb-3 flex items-end justify-between lg:mb-1">
+              <Skel className="h-4 w-24 lg:h-7 lg:w-40" />
             </div>
-            <div className="grid grid-cols-4 gap-2 sm:gap-3">
+            <Skel className="hidden h-5 w-96 lg:my-3 lg:block" />
+            <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:hidden">
               {BUCKETS.map((b) => (
                 <div key={b.key} className="flex flex-col items-center gap-1.5 rounded-2xl bg-white px-1 py-3.5 ring-1 ring-elfia-line">
                   <Skel className="h-9 w-9 rounded-full" />
@@ -221,10 +262,16 @@ export default function AccountPage() {
                 </div>
               ))}
             </div>
-            <SkelRows rows={3} className="mt-3" />
+            <OrdersSkeleton />
           </section>
-          <Skel className="mt-5 h-28 rounded-3xl" />
-          <section className="mt-6">
+          <div className="hidden lg:block">
+            <Skel className="h-7 w-40" />
+            <Skel className="mt-4 h-4 w-48" />
+            <Skel className="mt-2 h-4 w-32" />
+            <Skel className="mt-2 h-4 w-56" />
+          </div>
+          <Skel className="mt-5 h-28 rounded-3xl lg:hidden" />
+          <section className="mt-6 lg:hidden">
             <Skel className="mb-3 h-4 w-28" />
             <div className="grid grid-cols-4 gap-2 sm:gap-3">
               {Array.from({ length: 4 }).map((_, i) => (
@@ -262,7 +309,7 @@ export default function AccountPage() {
   /* --------------------------------- choosing a password, or asking to (v1.65.0) */
   if (link || (me === null && mode === "link")) {
     return (
-      <main className="px-5 py-10 sm:px-6 sm:py-16">
+      <main className={`px-5 py-10 sm:px-6 sm:py-16 lg:pt-12 ${SCREEN}`}>
         <div className="mx-auto w-full max-w-sm">
           <h1 className="text-center text-3xl font-bold text-elfia-ink">
             {link ? t("Tetapkan kata laluan anda", "Set your password") : linkSent ? t("Semak emel anda", "Check your email") : t("Dapatkan pautan kata laluan", "Get a password link")}
@@ -274,7 +321,7 @@ export default function AccountPage() {
               : t("Lupa kata laluan, atau pernah buat pesanan dengan emel anda tetapi belum menetapkannya? Kami akan emelkan pautan kepada anda.", "Forgot it, or ordered with your email and never set one? We will email you a link.")}
           </p>
           {!linkSent && (
-            <form onSubmit={link ? submit : askForLink} className="mt-8 space-y-4">
+            <form onSubmit={link ? submit : askForLink} className="mt-8 space-y-4 lg:mt-6">
               {link ? passwordBox(true) : (
                 <label className="block">
                   <span className={labelClass}>{t("Emel", "Email")}</span>
@@ -301,7 +348,7 @@ export default function AccountPage() {
   /* ---------------------------------------------------------- signed out */
   if (me === null) {
     return (
-      <main className="px-5 py-10 sm:px-6 sm:py-16">
+      <main className={`px-5 py-10 sm:px-6 sm:py-16 lg:pt-12 ${SCREEN}`}>
         {/* v1.60.0 — the owner: "make it minimalist and nice for them to login".
             One heading, the boxes, one button. Wishlist, tracking and the shop
             are already in the menu. */}
@@ -313,7 +360,7 @@ export default function AccountPage() {
             {mode === "signin" ? t("Log masuk untuk lihat pesanan anda dan buat pesanan dengan lebih cepat.", "Sign in to see your orders and check out faster.") : t("Simpan pesanan dan alamat anda di satu tempat.", "Keep your orders and address in one place.")}
           </p>
 
-          <form onSubmit={submit} className="mt-8 space-y-4">
+          <form onSubmit={submit} className="mt-8 space-y-4 lg:mt-6">
             <input type="text" value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))}
               className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
             {mode === "signup" && (
@@ -370,7 +417,7 @@ export default function AccountPage() {
               {mode === "signin" ? t("Daftar akaun", "Create an account") : t("Log masuk", "Sign in")}
             </button>
           </p>
-          <p className="mt-6 border-t border-elfia-line pt-6 text-center text-xs text-elfia-muted">
+          <p className="mt-6 border-t border-elfia-line pt-6 text-center text-xs text-elfia-muted lg:mt-3 lg:border-0 lg:pt-0">
             {t("Tidak perlu daftar dahulu. Buat pesanan dengan emel anda dan kami daftarkan akaun untuk anda.", "No need to sign up first. Order with your email and we make your account.")}{" "}
             <Link href="/track" className="font-semibold text-elfia-deep underline underline-offset-4">{t("Jejak pesanan", "Track an order")}</Link>
           </p>
@@ -388,42 +435,47 @@ export default function AccountPage() {
   const showWa = Boolean(digits) && digits !== "60000000000" && digits.replace(/\D/g, "").length >= 9;
 
   return (
-    <main className="px-4 py-4 sm:px-6 sm:py-10">
-      <div className="mx-auto w-full max-w-3xl">
+    <main className={`px-4 py-4 sm:px-6 sm:py-10 ${SCREEN}`}>
+      <div className={COLUMNS}>
         {/* greeting */}
-        <div className="flex items-center gap-3.5 rounded-3xl bg-elfia-blush p-4 ring-1 ring-elfia-line sm:p-5">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-lg font-bold text-elfia-deep">
+        <div className={GREETING}>
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-lg font-bold text-elfia-deep lg:hidden">
             {initial}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-base font-bold text-elfia-ink">Salam, {me.name.split(" ")[0]}</p>
-            <p className="truncate text-xs text-elfia-body">{me.email}</p>
+            <p className="truncate text-base font-bold text-elfia-ink lg:hidden">Salam, {me.name.split(" ")[0]}</p>
+            <h1 className="hidden truncate text-3xl font-bold text-elfia-ink lg:block">Salam, {(editing ?? me).name.split(" ")[0]}</h1>
+            <p className="truncate text-xs text-elfia-body lg:mt-1 lg:text-sm">{me.email}</p>
           </div>
           <button type="button" onClick={() => void signOut()}
-            className="shrink-0 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-elfia-deep ring-1 ring-elfia-line">
+            className="shrink-0 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-elfia-deep ring-1 ring-elfia-line lg:bg-transparent lg:px-0 lg:text-sm lg:underline lg:underline-offset-4 lg:ring-0">
             {t("Log keluar", "Sign out")}
           </button>
         </div>
 
         {/* my orders */}
-        <section className="mt-5">
-          <div className="mb-3 flex items-end justify-between">
+        <section className="mt-5 min-w-0 lg:mt-0">
+          <div className="mb-3 flex items-end justify-between lg:mb-1">
             <h2 className="text-[15px] font-bold text-elfia-ink">{t("Pesanan saya", "My orders")}</h2>
             {bucket && (
-              <button type="button" onClick={() => setBucket(null)} className="text-xs font-semibold text-elfia-deep">
+              <button type="button" onClick={() => setBucket(null)} className="text-xs font-semibold text-elfia-deep lg:hidden">
                 {t("Lihat semua", "Show all")} ({orders.length})
               </button>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-2 sm:gap-3">
+          <div className={`grid grid-cols-4 gap-2 sm:gap-3 lg:gap-6 lg:border-b lg:border-elfia-line ${ordersLoaded && orders.length === 0 ? "lg:hidden" : "lg:flex"}`}>
+            <button type="button" onClick={() => setBucket(null)} aria-pressed={bucket === null}
+              className={`hidden border-b-2 py-2.5 text-sm font-medium lg:-mb-px lg:flex lg:items-center ${bucket === null ? "border-elfia-deep text-elfia-ink" : "border-transparent text-elfia-muted hover:text-elfia-deep"}`}>
+              {t("Semua", "All")}
+            </button>
             {BUCKETS.map((b) => {
               const n = countOf(b.key);
               const on = bucket === b.key;
               return (
-                <button key={b.key} type="button" onClick={() => setBucket(on ? null : b.key)}
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl px-1 py-3.5 ring-1 transition-colors ${
-                    on ? "bg-elfia-veil ring-elfia-rose" : "bg-white ring-elfia-line hover:ring-elfia-rose"}`}>
-                  <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-elfia-veil text-elfia-deep">
+                <button key={b.key} type="button" onClick={() => setBucket(on ? null : b.key)} aria-pressed={on}
+                  className={`flex flex-col items-center gap-1.5 rounded-2xl px-1 py-3.5 ring-1 transition-colors lg:-mb-px lg:flex-row lg:border-b-2 lg:bg-transparent lg:px-0 lg:py-2.5 lg:ring-0 ${
+                    on ? "bg-elfia-veil ring-elfia-rose lg:border-elfia-deep" : "bg-white ring-elfia-line hover:ring-elfia-rose lg:border-transparent"}`}>
+                  <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-elfia-veil text-elfia-deep lg:hidden">
                     <Icon name={b.icon} size={18} />
                     {n > 0 && (
                       <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-elfia-deep px-1 text-[10px] font-bold text-white">
@@ -431,7 +483,9 @@ export default function AccountPage() {
                       </span>
                     )}
                   </span>
-                  <span className="text-center text-[10.5px] leading-tight font-medium text-elfia-ink">{t(b.label)}</span>
+                  <span className={`text-center text-[10.5px] leading-tight font-medium text-elfia-ink lg:text-sm lg:leading-normal ${on ? "" : "lg:text-elfia-muted"}`}>
+                    {t(b.label)}{n > 0 && <span className="hidden tabular-nums lg:inline"> ({n})</span>}
+                  </span>
                 </button>
               );
             })}
@@ -440,25 +494,25 @@ export default function AccountPage() {
           {/* v1.44.0 — skeleton until the first fetch lands; the empty state
               waits for the answer instead of standing in for it. */}
           {!ordersLoaded ? (
-            <SkelRows rows={3} className="mt-3" />
+            <OrdersSkeleton />
           ) : orders.length === 0 ? (
-            <div className="mt-3 rounded-2xl border border-elfia-line bg-white px-5 py-8 text-center">
+            <div className="mt-3 rounded-2xl border border-elfia-line bg-white px-5 py-8 text-center lg:flex lg:items-center lg:justify-between lg:py-5">
               <p className="text-sm text-elfia-muted">{t("Belum ada pesanan dalam akaun ini.", "No orders on this account yet.")}</p>
-              <Link href="/shop" className={`${btnClass} mt-4`}>{t("Lihat kedai", "Browse the shop")}</Link>
+              <Link href="/shop" className={`${btnClass} mt-4 lg:mt-0`}>{t("Lihat kedai", "Browse the shop")}</Link>
             </div>
           ) : shownOrders.length === 0 ? (
-            <p className="mt-3 rounded-2xl border border-elfia-line bg-white px-5 py-6 text-center text-sm text-elfia-muted">
+            <p className="mt-3 rounded-2xl border border-elfia-line bg-white px-5 py-6 text-center text-sm text-elfia-muted lg:mt-0 lg:border-0 lg:bg-transparent lg:px-0 lg:text-left">
               {bucketLabel && t(`Tiada pesanan dalam ${bucketLabel.ms}.`, `Nothing in ${bucketLabel.en}.`)}
             </p>
           ) : (
-            <div className="mt-3 space-y-2">
+            <div className="mt-3 space-y-2 lg:mt-0 lg:space-y-0">
               {shownOrders.map((o) => (
                 <Link key={o.token} href={`/order?t=${o.token}`}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-elfia-line bg-white p-4 transition-colors hover:border-elfia-rose">
-                  <span className="font-semibold text-elfia-deep">{o.order_number}</span>
-                  <span className="text-sm font-bold tabular-nums">{fmtRM(o.total_cents)}</span>
-                  <span className="ml-auto"><StatusPill status={o.status} /></span>
-                  <span className="w-full text-xs text-elfia-muted">
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-elfia-line bg-white p-4 transition-colors hover:border-elfia-rose lg:flex-nowrap lg:gap-x-6 lg:border-0 lg:border-b lg:bg-transparent lg:px-0">
+                  <span className="font-semibold text-elfia-deep lg:shrink-0">{o.order_number}</span>
+                  <span className="text-sm font-bold tabular-nums lg:order-1 lg:shrink-0">{fmtRM(o.total_cents)}</span>
+                  <span className="ml-auto lg:order-2 lg:ml-0 lg:w-36 lg:shrink-0 lg:text-right"><StatusPill status={o.status} /></span>
+                  <span className="w-full text-xs text-elfia-muted lg:w-auto lg:min-w-0 lg:flex-1">
                     {fmtWhen(o.created_at, lang)}
                     {o.tracking_no && <> · {t("penjejakan", "tracking")} <span className="font-mono">{o.tracking_no}</span></>}
                   </span>
@@ -470,7 +524,7 @@ export default function AccountPage() {
 
         {/* promo — links to what the studio actually featured */}
         <Link href="/shop?c=featured"
-          className="mt-5 flex items-center gap-4 overflow-hidden rounded-3xl bg-elfia-veil ring-1 ring-elfia-line">
+          className="mt-5 flex items-center gap-4 overflow-hidden rounded-3xl bg-elfia-veil ring-1 ring-elfia-line lg:hidden">
           <span className="min-w-0 flex-1 p-5">
             <span className="block text-[11px] font-semibold tracking-[0.2em] text-elfia-deep/70 uppercase">{t("Koleksi baharu", "New collection")}</span>
             <span className="mt-1 block text-lg font-bold text-elfia-ink">ELFIA Exclusive</span>
@@ -485,7 +539,7 @@ export default function AccountPage() {
         </Link>
 
         {/* quick access */}
-        <section className="mt-6">
+        <section className="mt-6 lg:hidden">
           <h2 className="mb-3 text-[15px] font-bold text-elfia-ink">{t("Akses pantas", "Quick access")}</h2>
           <div className="grid grid-cols-4 gap-2 sm:gap-3">
             <IconTile icon="heart" label={t("Kegemaran", "Wishlist")} href="/wishlist" badge={wishes.length} />
@@ -496,7 +550,7 @@ export default function AccountPage() {
         </section>
 
         {/* member benefits — every line here is a thing the shop really does */}
-        <section className="mt-6">
+        <section className="mt-6 lg:hidden">
           <h2 className="mb-3 text-[15px] font-bold text-elfia-ink">{t("Kelebihan ahli", "Member benefits")}</h2>
           <div className="space-y-2.5">
             {freeAbove && (
@@ -550,7 +604,11 @@ export default function AccountPage() {
         {/* An order placed as a guest is added here the same way /track proves
             it: order number plus the phone that placed it. Never claimed
             automatically — that would hand one customer another's history. */}
-        <form onSubmit={claimOrder} className="mt-6 rounded-2xl border border-elfia-line bg-white p-5">
+        <div className="mt-6 min-w-0 lg:col-start-1 lg:mt-0">
+        {!claiming && (
+          <button type="button" onClick={() => setClaiming(true)} className={`hidden text-sm lg:inline ${quiet}`}>{t("Tambah pesanan terdahulu", "Add an earlier order")}</button>
+        )}
+        <form onSubmit={claimOrder} className={`rounded-2xl border border-elfia-line bg-white p-5 ${claiming ? "" : "lg:hidden"}`}>
           <p className="text-sm font-semibold text-elfia-ink">{t("Tambah pesanan terdahulu", "Add an earlier order")}</p>
           <p className="mt-0.5 text-xs text-elfia-muted">{t("Pernah buat pesanan sebelum mendaftar? Tambahkannya dengan nombor pesanan dan nombor telefon yang anda guna.", "Ordered before you signed up? Add it with its order number and the phone you used.")}</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -560,14 +618,28 @@ export default function AccountPage() {
               value={claim.phone} onChange={(e) => setClaim((c) => ({ ...c, phone: e.target.value }))} />
           </div>
           <button type="submit" className={`${btnGhost} mt-3`}>{t("Tambah pesanan", "Add order")}</button>
-          {claimMsg && <p className="mt-2 text-xs font-medium text-elfia-body">{claimMsg}</p>}
+          {claimMsg && <p role="status" className="mt-2 text-xs font-medium text-elfia-body">{claimMsg}</p>}
         </form>
+        </div>
 
         {/* details */}
-        <section id="details" className="mt-8 scroll-mt-24">
-          <h2 className="text-[15px] font-bold text-elfia-ink">{t("Maklumat anda", "Your details")}</h2>
-          <p className="mt-0.5 text-xs text-elfia-muted">{t("Maklumat ini diisi secara automatik dalam pesanan seterusnya.", "These fill in your next checkout automatically.")}</p>
-          <form onSubmit={saveProfile} className="mt-3 rounded-2xl border border-elfia-line bg-white p-5">
+        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-2">
+        <section id="details" className="mt-8 scroll-mt-24 lg:mt-0">
+          <div className="lg:flex lg:items-baseline lg:justify-between lg:gap-4">
+            <h2 className="text-[15px] font-bold text-elfia-ink">{t("Maklumat anda", "Your details")}</h2>
+            <button type="button" onClick={() => { if (editing) cancelEdit(); else { setSaved(""); setEditing(me); } }} aria-expanded={Boolean(editing)}
+              className={`hidden text-sm lg:inline ${quiet}`}>{editing ? t("Batal", "Cancel") : t("Ubah", "Edit")}</button>
+          </div>
+          {!editing && (
+            <div className="mt-2 hidden space-y-1 text-sm break-words text-elfia-body lg:block">
+              <p className="font-semibold text-elfia-ink">{me.name}</p>
+              {me.phone && <p>{me.phone}</p>}
+              <p className={me.address ? "whitespace-pre-line" : "text-elfia-muted"}>{me.address || t("Belum ada alamat penghantaran.", "No delivery address yet.")}</p>
+              {saved && <p role="status" className="text-xs font-medium text-emerald-700">{saved}</p>}
+            </div>
+          )}
+          <p className="mt-0.5 text-xs text-elfia-muted lg:hidden">{t("Maklumat ini diisi secara automatik dalam pesanan seterusnya.", "These fill in your next checkout automatically.")}</p>
+          <form onSubmit={saveProfile} className={`mt-3 rounded-2xl border border-elfia-line bg-white p-5 ${editing ? "" : "lg:hidden"}`}>
             <label className="block">
               <span className={labelClass}>{t("Nama", "Name")}</span>
               <input className={inputClass} value={me.name} maxLength={120}
@@ -590,7 +662,7 @@ export default function AccountPage() {
         </section>
 
         {/* v1.3.0 — PDPA marketing consent, owned by the customer. */}
-        <div className="mt-4 rounded-2xl border border-elfia-line bg-white p-5">
+        <div className="mt-4 rounded-2xl border border-elfia-line bg-white p-5 lg:mt-6 lg:border-0 lg:border-t lg:bg-transparent lg:px-0 lg:pb-0">
           <label className="flex items-start gap-2.5">
             <input type="checkbox" checked={Boolean(me.marketing)} onChange={(e) => void toggleMarketing(e.target.checked)}
               className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-elfia-deep" />
@@ -600,6 +672,7 @@ export default function AccountPage() {
                 "Receive ELFIA news and offers by WhatsApp or email. Untick to stop — it takes effect immediately.")}
             </span>
           </label>
+        </div>
         </div>
       </div>
     </main>
