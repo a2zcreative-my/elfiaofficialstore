@@ -26,6 +26,7 @@
  */
 import pkg from "../../package.json";
 import { checkAddress, formatAddress, phoneLooksRight, tidyAddress } from "../../lib/address";
+import { aboutOf } from "../../lib/about";
 import { langOf, sayIn, type Lang } from "../../lib/lang";
 import {
   bayarcashCallbackOk, bayarcashCheck, bayarcashConfigured, bayarcashCreateIntent, isPayMethod, methodName, PAY_METHODS,
@@ -1411,7 +1412,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const title = row ? `${row.name} — ELFIA` : "ELFIA OFFICIAL STORE";
       const price = row ? `RM ${(row.price_cents / 100).toFixed(2)}` : "";
       const desc = row
-        ? `${price} · ${(row.description ?? "Pandangan Pertama, Milikmu Selamanya").replace(/\s+/g, " ").slice(0, 160)}`
+        ? `${price} · ${(aboutOf(row.description)?.ms ?? "Pandangan Pertama, Milikmu Selamanya").replace(/\s+/g, " ").slice(0, 160)}`
         : "Pandangan Pertama, Milikmu Selamanya";
       /* Per-segment encoding, the same rule the storefront uses — a raw
          slash inside the key would 404 the crawler's fetch and the preview

@@ -14,6 +14,7 @@ import {
   addToCart, btnClass, btnGhost, comparePrice, countedStock, fmtRM, imageUrl, inputClass, isSoldOut, labelClass, lowStock,
   cartCount, CART_EVENT, collectionLabel, maxQty, readCart, shadesOf, splitName, STORE, type Product,
 } from "@/lib/config";
+import { aboutOf } from "@/lib/about";
 import { fabricOf } from "@/lib/fabric";
 
 import { useStoreConfig } from "./../chrome";
@@ -169,7 +170,7 @@ function useProductMeta(p: Product | null | "missing") {
     if (!p || p === "missing") return;
     const { shade } = splitName(p.name);
     document.title = `${shade} ${collectionLabel(p)}, ${fmtRM(p.price_cents)} | ELFIA`;
-    const about = p.description || t(`${shade} daripada ELFIA, dihantar ke seluruh Malaysia.`, `${shade} from ELFIA, delivered across Malaysia.`);
+    const about = t(aboutOf(p.description) ?? { ms: `${shade} daripada ELFIA, dihantar ke seluruh Malaysia.`, en: `${shade} from ELFIA, delivered across Malaysia.` });
     document.querySelector('meta[name="description"]')?.setAttribute("content", about);
     const tag = document.createElement("script");
     tag.type = "application/ld+json";
@@ -316,6 +317,7 @@ function ProductInner() {
   const was = comparePrice(p); // v1.7.0 — the portal's discount
   const { series, shade } = splitName(p.name);
   const fabric = fabricOf(p);
+  const about = aboutOf(p.description);
   const add = () => {
     const have = readCart().find((l) => l.id === p.id)?.qty ?? 0;
     const n = Math.min(qty, maxQty(p) - have);   // never past what is on the shelf
@@ -374,8 +376,8 @@ function ProductInner() {
               )}
             </p>
 
-            {p.description && (
-              <p className="mt-4 text-base leading-relaxed whitespace-pre-wrap text-elfia-body">{p.description}</p>
+            {about && (
+              <p className="mt-4 text-base leading-relaxed whitespace-pre-wrap text-elfia-body">{t(about)}</p>
             )}
 
             <p className={`mt-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${

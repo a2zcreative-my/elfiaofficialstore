@@ -1,3 +1,14 @@
+## v1.66.1 (31-12-2026) — Product descriptions in Bahasa Malaysia
+
+The owner: "write the product descriptions in BM for me."
+
+- All 22 descriptions have a Bahasa Malaysia version (lib/about.ts), on the
+  product page and in shared links. EN still shows the portal's own.
+- The portal has the last word: change a description there and the shop shows it
+  as typed.
+- The two words under each shade in the palette are in Bahasa Malaysia too:
+  Deep Navy is Navy Gelap.
+
 ## v1.66.0 (31-12-2026) — Bahasa Malaysia first
 
 The owner: "I think this website require Bahasa Malaysia as a main since it is
