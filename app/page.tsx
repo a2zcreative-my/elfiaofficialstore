@@ -29,7 +29,7 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   STORE, categoryChips, collectionKey, collectionOf, collectionsOf,
-  cutoutHeadroom, fmtRM, imageUrl, isSoldOut, slideFraming, sortProducts, splitName,
+  cutoutHeadroom, fmtRM, imageUrl, isSoldOut, shadesOf, slideFraming, sortProducts, splitName,
   type PortalSlide, type Product,
 } from "@/lib/config";
 
@@ -376,7 +376,8 @@ export default function Home() {
     const fresh = () => fetch("/api/v1/products").then((r) => r.json() as Promise<ProductList>);
     void (takeEarly()?.catch(fresh) ?? fresh())
       .then((j) => {
-        setProducts(j.products);
+        /* v1.65.0 — add-ons are offered beside an order, not among the shades. */
+        setProducts(shadesOf(j.products));
         if (Array.isArray(j.slides)) setPortalSlides(j.slides);
       })
       .catch(() => setProducts([]));

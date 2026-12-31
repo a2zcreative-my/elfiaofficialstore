@@ -79,6 +79,8 @@ const PHONE = `01${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
 
 await step('a half-filled checkout survives a refresh', async () => {
   await pg.getByRole('link', { name: 'Checkout' }).click();
+  // v1.65.0 — the delivery details open on the first press of the button
+  await pg.getByRole('button', { name: 'Continue to Payment' }).click();
   await pg.waitForSelector('text=Delivery details', { timeout: 10000 });
   await pg.locator('input').nth(1).fill('Nurul Journey');       // 0 = honeypot
   await pg.locator('input').nth(2).fill(PHONE);
@@ -92,7 +94,7 @@ await step('a half-filled checkout survives a refresh', async () => {
 
 await step('checkout places a real order', async () => {
   await pg.locator('textarea').fill('88 Jalan Bunga Raya, 43000 Kajang, Selangor');
-  await pg.getByRole('button', { name: 'Place order' }).click();
+  await pg.getByRole('button', { name: 'Continue to Payment' }).click();
   await pg.waitForURL(/\/order\?t=/, { timeout: 15000 });
 });
 

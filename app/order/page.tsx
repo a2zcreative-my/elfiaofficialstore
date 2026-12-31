@@ -780,6 +780,16 @@ function OrderInner() {
                 <Guide steps={["We pack your order in 1–2 working days.", "You get a tracking number on WhatsApp and on this page.", "The courier usually takes 2–5 working days."]} />
               </div>
             )}
+            {/* v1.65.0 — the order made an account; only the emailed link opens it. */}
+            {order.account_new && !cancelled && (
+              <div className={`${cardClass} p-5`}>
+                <h2 className="text-sm font-semibold text-elfia-ink">Your ELFIA account is ready</h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-elfia-body">
+                  We made it from your email, and this order is in it. Set a password from the link in your order email, which comes in a minute or two.
+                </p>
+                <Link href="/account#link" className="mt-1 inline-block py-2 text-sm font-semibold text-elfia-deep underline underline-offset-4">No email? Get a new link</Link>
+              </div>
+            )}
             {!awaitingPayment && <History events={order.events ?? []} />}
           </div>
 

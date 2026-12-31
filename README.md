@@ -63,6 +63,28 @@ Every product has an availability mode (v0.7.0, `track_stock`):
 Switch designs to counting once the real numbers are in — they arrive by
 themselves from the portal (see below), or type them in /admin.
 
+## Add-ons — selling a little more with each order
+
+An add-on is an ordinary product whose **Collection is "Add-on"** in the
+portal's ELFIA tab ("Add-ons", "Add on" and "Addon" work too). Name it, price
+it and stock it there like any other product. The shop then:
+
+- keeps it out of the shade listings (home, shop, collections, the lookbook);
+- offers it beside the order, one tap to add: on **/quick** (Quick order), in
+  the cart and on the checkout receipt.
+
+It is a normal order line, so it is priced by the server, counted for free
+delivery and shown on the order like everything else. Remove the Collection
+(or deactivate the product) and it stops being offered. With no add-ons, the
+phone's order sheet and checkout offer other shades in the same place.
+
+## The shade card
+
+The swatches on /catalog and the folded pile at checkout take each shade's
+colour, and the words for it, from `lib/shade-card.ts`. A shade that is not in
+it (new, or renamed in the portal) has both worked out from its photo. Add a
+line there to choose them.
+
 ## Inventory sync with the agency portal
 
 The store and the portal sell the same physical pieces, so they exchange
@@ -122,6 +144,10 @@ says so in red rather than pretending everything is fine.
 - **Accounts are optional.** /account gives a customer their order history and
   a saved address; guests still buy without one. A half-filled checkout is kept
   on the device either way, so a refresh loses nothing.
+- **An order with an email makes the account.** It has no password until the
+  customer sets one from the link in their order email, so typing someone
+  else's address opens nothing. It needs order emails (`MAIL_FROM`); without
+  them no account is made. A forgotten password uses the same kind of link.
 - **An unpaid order expires after 12 hours** — the stock goes back, the portal
   is told, and the customer sees a countdown before it happens and a plain
   explanation after. One phone may hold two unpaid orders at a time.
@@ -144,7 +170,7 @@ says so in red rather than pretending everything is fine.
 
 ## Testing it yourself
 
-Three harnesses, all running the real Worker against a local D1 — see each
+Four harnesses, all running the real Worker against a local D1 — see each
 file's header for the setup:
 
 - `scratch/store-e2e-live.mjs` — 85 API assertions (pricing, stock, orders,
@@ -153,6 +179,9 @@ file's header for the setup:
   /track, and creating an account
 - `scratch/store-sync-test.mjs` + `scratch/fake-portal.mjs` — 24 assertions on
   the two-way inventory sync, including the portal being offline mid-sale
+
+- `scratch/order-account-check.mjs` — 37 checks that an order makes the buyer's
+  account and that nobody else gets into it (no setup needed)
 
 Nothing touches the live database.
 

@@ -32,7 +32,9 @@ export type IconName =
   | "gift" | "pin" | "clock" | "check" | "spark" | "shield" | "clock-history"
   /* v1.15.0 — the catalog page: a link to the PDF, and a way out of the
      full-screen page view. */
-  | "download" | "close";
+  | "download" | "close"
+  /* v1.65.0 — the order sheet and the receipt: take a line out. */
+  | "bin";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   home: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5.5 9.5V20a1 1 0 0 0 1 1H10v-5.5h4V21h3.5a1 1 0 0 0 1-1V9.5" /></>,
@@ -60,6 +62,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   shield: <><path d="M12 3 5 6v6c0 4.2 3 7.5 7 9 4-1.5 7-4.8 7-9V6Z" /><path d="m9 12 2 2 4-4" /></>,
   download: <><path d="M12 3.5v11" /><path d="m7.5 10 4.5 4.5 4.5-4.5" /><path d="M4.5 19.5h15" /></>,
   close: <><path d="m6 6 12 12" /><path d="m18 6-12 12" /></>,
+  bin: <><path d="M4.5 7h15" /><path d="M9.5 7V4.5h5V7" /><path d="m6.5 7 1 13.5h9l1-13.5" /><path d="M10 11v6" /><path d="M14 11v6" /></>,
 };
 
 export function Icon({ name, size = 22, className = "", strokeWidth = 1.6 }: {
@@ -252,6 +255,16 @@ const light = new Set<string>(LIGHT);
 const resized = (k: string, width: number) =>
   `/cdn-cgi/image/width=${width},quality=80,fit=scale-down,format=auto,onerror=redirect${imageUrl(k)}`;
 
+/** The light copy of a photo at one width: the file shipped with the site
+    where there is one, otherwise Cloudflare's. */
+const lightAt = (k: string, width: 400 | 800): string =>
+  light.has(k) ? `/photos/${k.split("/").pop()?.replace(/\.\w+$/, "")}-${width}.webp` : resized(k, width);
+
+/** v1.65.0 — the address of a product's small photo, for code that reads its
+    pixels rather than showing it (the order's folded pile takes each shade's
+    colour from it). */
+export const thumbSrc = (k: string): string => (/^products\//.test(k) ? lightAt(k, 400) : imageUrl(k));
+
 /** A product photo. The portal's originals are about 900 KB each, so a light
     one is asked for first: the copy shipped with the site where there is one
     (scratch/make-photos.mjs), otherwise Cloudflare's. If that fails, the
@@ -262,8 +275,7 @@ export function Photo({ k, alt, sizes, className, eager = false, onLoad }: {
   const [failed, setFailed] = useState(false);
   /* Only the shop's own media can be resized; "/collection/…" is a plain file. */
   const small = !failed && /^products\//.test(k);
-  const base = `/photos/${k.split("/").pop()?.replace(/\.\w+$/, "")}`;
-  const at = (width: 400 | 800) => (light.has(k) ? `${base}-${width}.webp` : resized(k, width));
+  const at = (width: 400 | 800) => lightAt(k, width);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img key={small ? "light" : "original"} alt={alt} className={className} decoding="async"
@@ -347,7 +359,7 @@ function watch(el: HTMLElement) {
 /** v1.53.0 — a photo newer than lib/looks.json is measured here, once it has
     loaded. Same origin, so the canvas may be read; if a browser refuses, the
     card shows the photo uncropped. */
-function measure(img: HTMLImageElement): Look | null {
+export function measure(img: HTMLImageElement): Look | null {
   try {
     const c = document.createElement("canvas");
     c.width = LOOK_WIDTH;

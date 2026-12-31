@@ -12,7 +12,7 @@ import { useSearchParams } from "next/navigation";
 
 import {
   addToCart, btnClass, btnGhost, comparePrice, countedStock, fmtRM, imageUrl, inputClass, isSoldOut, labelClass, lowStock,
-  cartCount, CART_EVENT, collectionLabel, maxQty, readCart, splitName, STORE, type Product,
+  cartCount, CART_EVENT, collectionLabel, maxQty, readCart, shadesOf, splitName, STORE, type Product,
 } from "@/lib/config";
 import { fabricOf } from "@/lib/fabric";
 
@@ -272,7 +272,8 @@ function ProductInner() {
     /* "You may also like" — same collection, never this product. */
     void fetch("/api/v1/products")
       .then((r) => r.json())
-      .then((j: { products: Product[] }) => setOthers(j.products))
+      /* v1.65.0 — an add-on is never a "you may also like". */
+      .then((j: { products: Product[] }) => setOthers(shadesOf(j.products)))
       .catch(() => setOthers([]));
   }, [id, refresh]);
 

@@ -32,12 +32,12 @@ import {
   bayarcashSignatureConfigured, readCallbackFields, storeUrl,
 } from "./bayarcash";
 import {
-  adminCookie, adminSessionOk, callerIp, clearLimit, createAdminSession, createSession, destroyAdminSession,
+  accountForOrder, adminCookie, adminSessionOk, callerIp, clearLimit, createAdminSession, createPasswordLink, createSession, destroyAdminSession,
   currentCustomer, destroySession, hashPassword, hitLimit,
   looksLikeEmail, normaliseEmail, normalisePhone, sessionCookie, clearCookie, sweepAuth,
-  timingSafeEqual, verifyPassword, type Customer,
+  timingSafeEqual, spendPasswordLink, verifyPassword, type Customer,
 } from "./auth";
-import { orderMailReady, queueOrderMail, sendOrderMail } from "./order-mail";
+import { orderMailReady, queueOrderMail, sendOrderMail, sendPasswordMail } from "./order-mail";
 import {
   flushStockEvents, getState, pullConfigured, pushConfigured, recordStockEvents, setState, syncNow,
 } from "./portal";
@@ -1271,18 +1271,29 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         signedIn?.id ?? null, `+${holdHours} hours`,
       ).run();
 
+      /* v1.65.0 — an email given here makes the account, and the order goes in
+         it. Only when the shop can send email: the password is chosen from a
+         link in the order's own email, so without it the account would be one
+         nobody can open. After the INSERT, so a refused order makes nothing. */
+      const made = !signedIn && email && orderMailReady(env)
+        ? await accountForOrder(env, { email, name, phone, address }) : null;
+      if (made) {
+        await env.DB.prepare(`UPDATE orders SET customer_id = ?1 WHERE token = ?2`).bind(made, token).run().catch(() => null);
+      }
+      const owner = signedIn?.id ?? made;
+
       /* v1.3.0 — PDPA marketing consent at checkout: recorded only when the
          box was ticked. Kept on the ORDER (a guest has no account row), and
-         stamped onto the account too when the buyer is signed in — first
+         stamped onto the account too when the order has one — first
          consent date wins. Armored: pre-0012 places the order and simply
          cannot record consent yet. */
       if (body.customer?.marketing === true) {
         await env.DB.prepare(`UPDATE orders SET marketing_consent = 1 WHERE token = ?1`)
           .bind(token).run().catch(() => null);
-        if (signedIn) {
+        if (owner) {
           await env.DB.prepare(
             `UPDATE customers SET marketing_consent_at = COALESCE(marketing_consent_at, datetime('now')) WHERE id = ?1`,
-          ).bind(signedIn.id).run().catch(() => null);
+          ).bind(owner).run().catch(() => null);
         }
       }
 
@@ -1316,6 +1327,10 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         `SELECT status, note, created_at FROM order_events WHERE order_id = ?1 ORDER BY created_at, id`,
       ).bind(o.id).all<{ status: string; note: string | null; created_at: string }>()
         .catch(() => ({ results: [] as { status: string; note: string | null; created_at: string }[] }));
+      /* v1.65.0 — the order made an account that still has no password. */
+      const waiting = await env.DB.prepare(
+        `SELECT 1 AS n FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ?1 AND c.pw_hash = ''`,
+      ).bind(o.id).first().catch(() => null);
       const courier = o.tracking_courier && COURIERS[o.tracking_courier] ? COURIERS[o.tracking_courier]! : null;
       // (tracking_url below comes from the one shared builder)
       return json({
@@ -1324,6 +1339,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         items: JSON.parse(o.items) as unknown[],
         subtotal_cents: o.subtotal_cents, shipping_cents: o.shipping_cents, total_cents: o.total_cents,
         receipt_uploaded: Boolean(o.receipt_key), tracking_no: o.tracking_no,
+        account_new: Boolean(waiting),
         /* When an unpaid order releases its stock. The page turns this into a
            countdown; the cron turns it into a cancellation. */
         expires_at: (o as { expires_at?: string | null }).expires_at ?? null,
@@ -1622,7 +1638,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         }
         // UNIQUE(email). Say so plainly: an attacker can discover the same
         // fact by trying to sign in, so hiding it only confuses real people.
-        return err("email_taken", "There is already an account with that email. Sign in instead.", 409);
+        return err("email_taken", "There is already an account with that email. Sign in, or ask for a password link if you have not set one yet.", 409);
       }
       if (!created) return err("server_error", "Could not create the account — please try again.", 500);
 
@@ -1674,6 +1690,47 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       }), {
         status: 200,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Set-Cookie": sessionCookie(token, url) },
+      });
+    }
+
+    /* v1.65.0 — "email me a link to set my password": for an account an order
+       made, and for a forgotten password. The answer is the same, and as
+       quick, whether or not the address has an account. */
+    if (path === "/auth/password-link" && method === "POST") {
+      if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
+      const gate = await hitLimit(env, `pwlink:${callerIp(request)}`, 5, 60);
+      if (!gate.allowed) return err("too_many", "Too many requests from here. Try again in an hour, or WhatsApp us.", 429);
+      if (!orderMailReady(env)) return err("not_ready", "We cannot send emails right now. WhatsApp us and we will help.", 503);
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const email = normaliseEmail(str(body?.email, 200) ?? "");
+      if (!looksLikeEmail(email)) return err("invalid_input", "That email address does not look right.", 400);
+      ctx.waitUntil((async () => {
+        const row = await env.DB.prepare(`SELECT id FROM customers WHERE email = ?1`).bind(email).first<{ id: number }>();
+        /* Five a day to one address, whoever asks: this must not become a way
+           to fill a stranger's inbox. */
+        if (!row || !(await hitLimit(env, `pwlinkto:${row.id}`, 5, 24 * 60)).allowed) return;
+        await sendPasswordMail(env, storeUrl(env), email, await createPasswordLink(env, row.id));
+      })().catch(() => null));
+      return json({ ok: true });
+    }
+
+    if (path === "/auth/password" && method === "POST") {
+      if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
+      const gate = await hitLimit(env, `setpw:${callerIp(request)}`, 10, 15);
+      if (!gate.allowed) return err("too_many", "Too many attempts — wait fifteen minutes.", 429);
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const link = typeof body?.token === "string" ? body.token : "";
+      const password = typeof body?.password === "string" ? body.password : "";
+      if (password.length < 8) return err("invalid_input", "Please use a password of at least 8 characters.", 400);
+      if (password.length > 200) return err("invalid_input", "That password is too long.", 400);
+      const me = /^[a-f0-9]{64}$/.test(link) ? await spendPasswordLink(env, link, password) : null;
+      if (!me) return err("bad_link", "This link has expired or was already used. Ask for a new one.", 410);
+      const session = await createSession(env, me.id, request.headers.get("User-Agent"));
+      return new Response(JSON.stringify({
+        customer: { id: me.id, email: me.email, name: me.name, phone: me.phone, address: me.address },
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Set-Cookie": sessionCookie(session, url) },
       });
     }
 

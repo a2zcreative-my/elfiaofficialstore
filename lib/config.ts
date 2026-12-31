@@ -236,7 +236,8 @@ export const accountDigits = (bankLine: string): string | null => {
 };
 
 /* ---- customer accounts (v1.0.0) ----
-   Optional everywhere: a guest can buy without one. */
+   Optional everywhere: a guest can buy without one. Since v1.65.0 an order
+   placed with an email makes one, opened by a link sent to that email. */
 
 export interface Account {
   id: number;
@@ -275,6 +276,8 @@ export interface OrderView {
   total_cents: number;
   receipt_uploaded: boolean;
   tracking_no: string | null;
+  /** v1.65.0 — this order's account has no password yet. */
+  account_new?: boolean;
   /* v0.9.0 — progress. `events` is the order's own history, oldest first;
      tracking_url is only present when the courier is one we have a link for. */
   tracking_courier?: string | null;
@@ -372,6 +375,39 @@ export const refillCart = async (items: OrderView["items"]): Promise<string[] | 
 };
 
 export const cartCount = (): number => readCart().reduce((n, l) => n + l.qty, 0);
+
+/** v1.65.0 — one line of the cart to an exact quantity; 0 takes it out. The
+    order sheet, the quick order page and the receipt all change the cart
+    through this, so they can never disagree about what is in it. */
+export const setCartQty = (id: number, qty: number): void => {
+  const cart = readCart().filter((l) => l.id !== id || qty > 0);
+  const line = cart.find((l) => l.id === id);
+  if (line) line.qty = Math.min(99, qty);
+  else if (qty > 0) cart.push({ id, qty: Math.min(99, qty) });
+  writeCart(cart);
+};
+
+/** The most different products one order may hold. The Worker refuses more. */
+export const CART_MAX_LINES = 20;
+
+/* ---- add-ons (v1.65.0) ----
+   The owner: "customer have the option to add on so that I can generate
+   further selling". An add-on is an ordinary product whose Collection, in the
+   portal, is named Add-on (Add-ons, Add on and Addon are the same word). So
+   its price, photo, stock and discounts are run from the portal like every
+   other product, and the Worker prices it at checkout like every other line.
+
+   What the name changes is where it is shown: never among the shades, always
+   beside the order (quick order, cart and checkout), where a customer who has
+   already decided to buy is one tap from adding it. */
+export const isAddOn = (p: Product): boolean => /^add[ -]?ons?$/.test(collectionKey(collectionOf(p)));
+
+/** The shelves: everything that is not an add-on. */
+export const shadesOf = (products: Product[]): Product[] => products.filter((p) => !isAddOn(p));
+
+/** What can be offered beside an order right now, in the portal's order. */
+export const addOnsOf = (products: Product[]): Product[] =>
+  products.filter((p) => isAddOn(p) && !isSoldOut(p)).sort((a, b) => a.sort - b.sort || a.id - b.id);
 
 /* ---- navigation ----
    v1.4.0. Two shapes of the same shop: a phone gets an app with a bottom tab

@@ -16,7 +16,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import {
-  collectionsOf, SORTS, inGroup, isSoldOut, sortProducts, splitName,
+  collectionsOf, SORTS, inGroup, isSoldOut, shadesOf, sortProducts, splitName,
   type Product, type SortKey,
 } from "@/lib/config";
 
@@ -41,7 +41,8 @@ function ShopInner() {
   useEffect(() => {
     void fetch("/api/v1/products")
       .then((r) => r.json())
-      .then((j: { products: Product[] }) => setProducts(j.products))
+      /* v1.65.0 — add-ons are offered beside an order, not among the shades. */
+      .then((j: { products: Product[] }) => setProducts(shadesOf(j.products)))
       .catch(() => setProducts([]));
   }, [refresh]);
 
@@ -95,6 +96,10 @@ function ShopInner() {
               ? <Skel className="mt-1 h-3 w-28" />
               : <p className="text-xs text-elfia-muted">{`${shown.length} product${shown.length === 1 ? "" : "s"} found`}</p>}
           </div>
+          {/* v1.65.0 — for the customer who already knows her shades. */}
+          <Link href="/quick" className="ml-auto inline-flex h-10 shrink-0 items-center gap-1.5 border border-elfia-deep px-3.5 text-[13px] font-semibold text-elfia-deep transition-colors hover:bg-elfia-deep hover:text-white">
+            <Icon name="spark" size={15} /> Quick order
+          </Link>
         </div>
 
         {/* collection chips — the same groups as /categories, one tap away */}

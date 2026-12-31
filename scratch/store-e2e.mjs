@@ -102,11 +102,13 @@ const totalOk = /RM\s?157\.00/.test(cartText);
 // 4. checkout
 await page.locator('a', { hasText: 'Checkout' }).click();
 await page.waitForTimeout(1200);
+// v1.65.0 — the delivery details open on the first press of the button
+await page.locator('button', { hasText: 'Continue to Payment' }).click();
 const inputs = page.locator('input.h-11, textarea');
 await page.locator('input').nth(1).fill('Aina');           // after honeypot
 await page.locator('input').nth(2).fill('0123456789');
 await page.locator('textarea').first().fill('1 Jalan Test, JB');
-await page.locator('button', { hasText: 'Place order' }).click();
+await page.locator('button', { hasText: 'Continue to Payment' }).click();
 await page.waitForTimeout(1500);
 
 const postedIdsOnly = orderPost && Array.isArray(orderPost.items)
