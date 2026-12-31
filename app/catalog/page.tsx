@@ -57,6 +57,7 @@ import {
   FEATURED_KEY, STORE, collectionsOf, comparePrice, fmtRM, isSoldOut, shadesOf, splitName,
   type Product,
 } from "@/lib/config";
+import { toneIn } from "@/lib/shade-card";
 
 import { useLang } from "../lang";
 import { Swatch, useCloth } from "../order-kit";
@@ -109,7 +110,7 @@ function Row({ p }: { p: Product }) {
         <span className="block text-sm leading-tight font-bold tracking-wide text-elfia-deeper uppercase group-hover:underline group-hover:underline-offset-4 sm:text-[15px]">
           {shade}
         </span>
-        {word && <span className="mt-0.5 block text-[13px] leading-tight text-elfia-body">{word}</span>}
+        {word && <span className="mt-0.5 block text-[13px] leading-tight text-elfia-body">{t(toneIn(word))}</span>}
         {/* THE LIVE PRICE. This is the whole reason the page was rebuilt. */}
         <span className="mt-1 block text-[13px] font-semibold text-elfia-deep">
           {fmtRM(p.price_cents)}

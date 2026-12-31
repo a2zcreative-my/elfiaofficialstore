@@ -425,7 +425,8 @@ export const NAV_LINKS = [
      because that is what someone browsing is already looking at. */
   { href: "/catalog", label: { ms: "Katalog", en: "Catalog" } },
   { href: "/track", label: { ms: "Jejak pesanan", en: "Track order" } },
-  { href: "/policies", label: { ms: "Penghantaran & pemulangan", en: "Delivery & returns" } },
+  /* Shorter in Malay: the full label left no room for the search box. */
+  { href: "/policies", label: { ms: "Penghantaran", en: "Delivery & returns" } },
 ] as const;
 
 export type TabKey = "home" | "shop" | "categories" | "wishlist" | "account";

@@ -31,7 +31,7 @@ import {
 import LOOKS from "@/lib/looks.json";
 import type { Say } from "@/lib/lang";
 import { LOOK_WIDTH, lookOf, type Look } from "@/lib/look";
-import { shadeCard } from "@/lib/shade-card";
+import { shadeCard, type ToneWord } from "@/lib/shade-card";
 
 import { useLang } from "./lang";
 import { Icon, Photo, Skel, measure, thumbSrc } from "./ui";
@@ -200,7 +200,7 @@ function useTone(k: string | null): string | null {
 
 /** A shade's cloth: its colour and two words for it. From the shade card, or,
     for a shade that is not on it yet, worked out from the photo. */
-export function useCloth(p: Product): { tone: string | null; word: string | null } {
+export function useCloth(p: Product): { tone: string | null; word: ToneWord | null } {
   const card = shadeCard(splitName(p.name).shade);
   const read = useTone(card || isAddOn(p) ? null : p.image_key);
   if (card) return card;
@@ -209,7 +209,7 @@ export function useCloth(p: Product): { tone: string | null; word: string | null
 
 /** A colour in two words, the way a shade card says it: how light it is, then
     its family. */
-function toneName(tone: string): string {
+function toneName(tone: string): ToneWord {
   const [r = 0, g = 0, b = 0] = (tone.match(/\d+/g) ?? []).map((n) => Number(n) / 255);
   const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
   const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));

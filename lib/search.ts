@@ -1,3 +1,4 @@
+import { aboutOf } from "./about";
 import { splitName, type Product } from "./config";
 import { shadeCard } from "./shade-card";
 
@@ -19,6 +20,11 @@ export function matchesShade(p: Product, typed: string): boolean {
     || (COLOURS[q]?.test(`${shade} ${shadeCard(shade)?.word ?? ""}`.toLowerCase()) ?? false);
 }
 
-/** …or in its code or description. */
-export const matchesSearch = (p: Product, typed: string): boolean =>
-  matchesShade(p, typed) || [p.sku, p.description].some((v) => (v ?? "").toLowerCase().includes(tidy(typed)));
+/** …or in its code or description. A colour counts there only as a whole word:
+    "emas" is also inside "kemas". */
+export function matchesSearch(p: Product, typed: string): boolean {
+  const q = tidy(typed), about = aboutOf(p.description);
+  const text = `${about?.ms ?? ""} ${about?.en ?? ""}`.toLowerCase();
+  return matchesShade(p, typed) || (p.sku ?? "").toLowerCase().includes(q)
+    || (COLOURS[q] ? new RegExp(`\\b${q}\\b`).test(text) : text.includes(q));
+}

@@ -14,7 +14,28 @@
  * words are worked out from its photo (order-kit, useCloth). Add a line here to
  * choose them instead.
  */
-export interface ShadeCard { tone: string; word: string }
+import type { Bi } from "./lang";
+
+export interface ShadeCard { tone: string; word: ToneWord }
+
+/** v1.66.1 — the two words in Bahasa Malaysia. The first group is the shade
+    card's, the second is what order-kit calls a shade that is not on it. */
+const TONES = {
+  "Soft Pastel": "Pastel Lembut", "Deep Navy": "Navy Gelap", "Warm Rose": "Ros Hangat", "Rich Plum": "Plum Pekat",
+  "Dusty Mauve": "Mauve Redup", "Slate Blue": "Biru Kelabu", "Sage Mint": "Mint Sage", "Muted Green": "Hijau Redup",
+  "Soft Lavender": "Lavender Lembut", "Pale Periwinkle": "Periwinkle Muda", "Rich Chestnut": "Coklat Berangan",
+  "Petal Pink": "Pink Kelopak", "Muted Sky": "Biru Langit Redup", "Wine Red": "Merah Wain", "Rich Teal": "Teal Pekat",
+  "Warm Ivory": "Gading Hangat", "Fresh Mint": "Mint Segar", "Deep Violet": "Ungu Gelap", "Warm Tan": "Coklat Muda Hangat",
+  "Soft Grey": "Kelabu Lembut", "Soft White": "Putih Lembut", "True Ebony": "Hitam Pekat",
+
+  "True Black": "Hitam Pekat", "Deep Charcoal": "Kelabu Arang", "Stone Grey": "Kelabu Batu", "Soft Ivory": "Gading Lembut",
+  "Warm Brown": "Coklat Hangat", "Light Beige": "Beige Muda", "Soft Peach": "Pic Lembut", "Deep Olive": "Zaitun Gelap",
+  "Sandy Neutral": "Warna Pasir", "Muted Olive": "Zaitun Redup", "Deep Green": "Hijau Gelap", "Muted Sage": "Sage Redup",
+  "Fresh Green": "Hijau Segar", "Pale Pistachio": "Pistachio Muda", "Pale Aqua": "Aqua Muda", "Dusty Lilac": "Lilac Redup",
+  "Soft Lilac": "Lilac Lembut", "Soft Pink": "Pink Lembut",
+} as const;
+export type ToneWord = keyof typeof TONES;
+export const toneIn = (word: ToneWord): Bi => ({ ms: TONES[word], en: word });
 
 const CARD: Record<string, ShadeCard> = {
   "LUMI LILAC": { tone: "#c9bcc9", word: "Soft Pastel" },
