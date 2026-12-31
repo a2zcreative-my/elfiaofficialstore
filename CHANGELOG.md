@@ -23,7 +23,8 @@ The owner then drew each screen, and this is those drawings.
   made grey (public/cloth) and coloured for each shade.
 - The catalog lists the shades as a colour palette: photo, three swatches, a
   word for the tone, and still the live price. The colours and words are the
-  owner's (lib/shade-card.ts). A new shade gets them from its photo until it
+  owner's (lib/shade-card.ts), except Lumi Champagne Sand, Lime Solero and
+  Khaki, which follow their product photos. A new shade gets them from its photo until it
   has a line there.
 - Add-ons. Give a product the Collection "Add-on" in the portal and it stops
   being listed as a shade and is offered beside the order instead, on Quick
