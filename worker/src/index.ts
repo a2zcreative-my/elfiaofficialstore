@@ -26,6 +26,7 @@
  */
 import pkg from "../../package.json";
 import { checkAddress, formatAddress, phoneLooksRight, tidyAddress } from "../../lib/address";
+import { langOf, sayIn, type Lang } from "../../lib/lang";
 import {
   bayarcashCallbackOk, bayarcashCheck, bayarcashConfigured, bayarcashCreateIntent, isPayMethod, methodName, PAY_METHODS,
   bayarcashFailureHint, bayarcashPaidFor, bayarcashReady,
@@ -144,10 +145,10 @@ const str = (v: unknown, max: number): string | null => {
 /** v1.56.0 — the address as the page's separate fields, checked by the same
     rules the page uses. A page opened before this release still sends one text,
     which is taken as before. `null` = none given. */
-function readAddress(from: Record<string, unknown> | null | undefined): { address: string | null } | { bad: string } {
+function readAddress(from: Record<string, unknown> | null | undefined, lang: Lang): { address: string | null } | { bad: string } {
   if (from?.address_parts === undefined) return { address: str(from?.address, 500) };
   const parts = tidyAddress(from.address_parts);
-  const bad = Object.values(checkAddress(parts))[0];
+  const bad = Object.values(checkAddress(parts, lang))[0];
   return bad ? { bad } : { address: formatAddress(parts) };
 }
 
@@ -729,7 +730,8 @@ export default {
       return await handleRequest(request, env, ctx);
     } catch (e) {
       console.error("unhandled:", e instanceof Error ? e.stack ?? e.message : String(e));
-      return json({ error: { code: "server_error", message: "Something went wrong on our side — please try again in a moment." } }, 500);
+      return json({ error: { code: "server_error", message: sayIn(langOf(request.headers.get("Cookie")))(
+        "Ada masalah di pihak kami. Sila cuba lagi sebentar.", "Something went wrong on our side — please try again in a moment.") } }, 500);
     }
   },
 };
@@ -738,6 +740,10 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     const url = new URL(request.url);
     const path = url.pathname.replace(/^\/api\/v1/, "");
     const method = request.method;
+    /* v1.66.0 — customers are answered in the language their page is in. The
+       portal and /admin are not customers, and keep English. */
+    const lang = langOf(request.headers.get("Cookie"));
+    const say = sayIn(lang);
 
     /* ---------------- public ---------------- */
 
@@ -852,12 +858,12 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (isPreviewBot) {
         const shareBase = storeUrl(env);
         const shareTitle = catalogName.replace(/\.pdf$/i, "");
-        const previewHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+        const previewHtml = `<!doctype html><html lang="ms"><head><meta charset="utf-8">
 <title>${shareTitle} — ELFIA</title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ELFIA">
 <meta property="og:title" content="${shareTitle}">
-<meta property="og:description" content="Every shade we make, with today's prices. First Sight, Forever Yours.">
+<meta property="og:description" content="Semua warna kami, dengan harga hari ini. Pandangan Pertama, Milikmu Selamanya.">
 <meta property="og:url" content="${shareBase}/catalog.pdf">
 <meta property="og:image" content="${shareBase}/api/v1/catalog-cover">
 <meta property="og:image:type" content="image/jpeg">
@@ -1103,7 +1109,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
            FROM products WHERE id = ?1 AND active = 1`,
         ).bind(prodMatch[1]).first();
       }
-      if (!product) return err("not_found", "Product not found", 404);
+      if (!product) return err("not_found", say("Produk tidak dijumpai.", "Product not found"), 404);
       return json({ product });
     }
 
@@ -1149,11 +1155,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const name = str(body.name, 120);
       const phone = str(body.phone, 40);
       const productId = Math.round(Number(body.product_id));
-      if (!name || !phone || !(productId > 0)) return err("invalid_input", "Name, phone and product are required", 400);
-      if (phone.replace(/\D/g, "").length < 9) return err("invalid_input", "That phone number looks incomplete", 400);
+      if (!name || !phone || !(productId > 0)) return err("invalid_input", say("Nama, telefon dan produk diperlukan.", "Name, phone and product are required"), 400);
+      if (phone.replace(/\D/g, "").length < 9) return err("invalid_input", say("Nombor telefon itu nampak tidak lengkap.", "That phone number looks incomplete"), 400);
       const exists = await env.DB.prepare(`SELECT id FROM products WHERE id = ?1 AND active = 1`)
         .bind(productId).first<{ id: number }>();
-      if (!exists) return err("not_found", "Product not found", 404);
+      if (!exists) return err("not_found", say("Produk tidak dijumpai.", "Product not found"), 404);
       await env.DB.prepare(
         `INSERT INTO restock_requests (product_id, name, phone) VALUES (?1, ?2, ?3)
          ON CONFLICT(product_id, phone) DO UPDATE
@@ -1170,20 +1176,20 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (str(body.customer?.website, 500)) return json({ ok: true }); // honeypot
       const name = str(body.customer?.name, 120);
       const phone = str(body.customer?.phone, 40);
-      const given = readAddress(body.customer);
+      const given = readAddress(body.customer, lang);
       if ("bad" in given) return err("invalid_input", given.bad, 400);
       const address = given.address;
-      if (!name || !phone || !address) return err("invalid_input", "Name, phone and address are required", 400);
-      if (!phoneLooksRight(phone)) return err("invalid_input", "That phone number looks incomplete", 400);
+      if (!name || !phone || !address) return err("invalid_input", say("Nama, telefon dan alamat diperlukan.", "Name, phone and address are required"), 400);
+      if (!phoneLooksRight(phone)) return err("invalid_input", say("Nombor telefon itu nampak tidak lengkap.", "That phone number looks incomplete"), 400);
       const email = str(body.customer?.email, 200);
-      if (email && !looksLikeEmail(email)) return err("invalid_input", "That email address does not look right. Correct it, or leave it empty.", 400);
+      if (email && !looksLikeEmail(email)) return err("invalid_input", say("Alamat emel itu nampak tidak betul. Betulkannya, atau biarkan kosong.", "That email address does not look right. Correct it, or leave it empty."), 400);
 
       /* v1.0.0 — the two rules that stop an order costing the shop nothing to
          place. Neither can touch a customer who is actually buying. */
       const ip = callerIp(request);
       const burst = await hitLimit(env, `order:${ip}`, 8, 60);
       if (!burst.allowed) {
-        return err("too_many", "That is a lot of orders in one hour. Finish the ones you have, or WhatsApp us and we will help.", 429);
+        return err("too_many", say("Terlalu banyak pesanan dalam sejam. Selesaikan yang sedia ada dahulu, atau WhatsApp kami untuk bantuan.", "That is a lot of orders in one hour. Finish the ones you have, or WhatsApp us and we will help."), 429);
       }
       const phoneDigits = normalisePhone(phone);
       const maxOpen = intVar(env.MAX_OPEN_ORDERS, 2);
@@ -1194,7 +1200,8 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if ((open?.n ?? 0) >= maxOpen) {
         return err(
           "open_orders",
-          `You already have ${open!.n} unpaid order${open!.n === 1 ? "" : "s"} waiting. Pay for or cancel ${open!.n === 1 ? "it" : "one"} first — find ${open!.n === 1 ? "it" : "them"} under Track order — and this one will go through.`,
+          say(`Anda sudah ada ${open!.n} pesanan yang belum dibayar. Bayar atau batalkan satu dahulu (cari di Jejak pesanan), kemudian pesanan ini boleh diteruskan.`,
+            `You already have ${open!.n} unpaid order${open!.n === 1 ? "" : "s"} waiting. Pay for or cancel ${open!.n === 1 ? "it" : "one"} first — find ${open!.n === 1 ? "it" : "them"} under Track order — and this one will go through.`),
           409,
         );
       }
@@ -1205,7 +1212,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         const id = Math.round(Number(raw?.id)), qty = Math.round(Number(raw?.qty));
         if (id > 0 && qty > 0) wanted.set(id, Math.min(99, (wanted.get(id) ?? 0) + qty));
       }
-      if (wanted.size === 0 || wanted.size > 20) return err("invalid_input", "Cart is empty or too large", 400);
+      if (wanted.size === 0 || wanted.size > 20) return err("invalid_input", say("Troli kosong atau terlalu banyak barang.", "Cart is empty or too large"), 400);
 
       // Price from the database — never from the request.
       const ids = [...wanted.keys()];
@@ -1224,7 +1231,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
            WHERE active = 1 AND id IN (${placeholders})`,
         ).bind(...ids).all<Line>()).results;
       }
-      if (results.length !== wanted.size) return err("invalid_input", "A product in your cart is no longer available — refresh and try again", 409);
+      if (results.length !== wanted.size) return err("invalid_input", say("Satu produk dalam troli anda sudah tiada. Muat semula halaman dan cuba lagi.", "A product in your cart is no longer available — refresh and try again"), 409);
 
       /* Reserve stock line by line; compensate on any miss.
          v0.7.0: a product with track_stock = 0 is "always available" — its
@@ -1242,7 +1249,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
           for (const t of taken) {
             await env.DB.prepare(`UPDATE products SET stock = stock + ?1 WHERE id = ?2`).bind(t.qty, t.id).run();
           }
-          return err("out_of_stock", `"${p.name}" has only ${p.stock} left — adjust your cart`, 409);
+          return err("out_of_stock", say(`"${p.name}" hanya tinggal ${p.stock}. Sila ubah troli anda.`, `"${p.name}" has only ${p.stock} left — adjust your cart`), 409);
         }
         taken.push({ id: p.id, qty });
       }
@@ -1300,6 +1307,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const created = await env.DB.prepare(`SELECT id FROM orders WHERE token = ?1`).bind(token).first<{ id: number }>();
       if (created) {
         await recordOrderEvent(env, created.id, "pending_payment", "Order placed");
+        /* Its emails go out later, from the cron, which has no page to ask.
+           Only an English order leaves a note; Bahasa Malaysia is the rule. */
+        if (lang === "en") await setState(env, `order_en:${created.id}`, String(Date.now()));
         await queueOrderMail(env, created.id, "placed");
       }
 
@@ -1320,7 +1330,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     if (tokMatch && method === "GET") {
       const o = await env.DB.prepare(`SELECT * FROM orders WHERE token = ?1`)
         .bind(tokMatch[1]).first<OrderRow & { tracking_courier?: string | null }>();
-      if (!o) return err("not_found", "Order not found", 404);
+      if (!o) return err("not_found", say("Pesanan tidak dijumpai.", "Order not found"), 404);
       /* v0.9.0 — the order's own history, oldest first, so the page can show
          WHEN each step happened rather than only which one is current. */
       const { results: events } = await env.DB.prepare(
@@ -1401,8 +1411,8 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const title = row ? `${row.name} — ELFIA` : "ELFIA OFFICIAL STORE";
       const price = row ? `RM ${(row.price_cents / 100).toFixed(2)}` : "";
       const desc = row
-        ? `${price} · ${(row.description ?? "First Sight, Forever Yours").replace(/\s+/g, " ").slice(0, 160)}`
-        : "First Sight, Forever Yours";
+        ? `${price} · ${(row.description ?? "Pandangan Pertama, Milikmu Selamanya").replace(/\s+/g, " ").slice(0, 160)}`
+        : "Pandangan Pertama, Milikmu Selamanya";
       /* Per-segment encoding, the same rule the storefront uses — a raw
          slash inside the key would 404 the crawler's fetch and the preview
          would silently fall back to nothing. */
@@ -1410,7 +1420,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         ? `${origin}/api/v1/media/${row.image_key.split("/").map(encodeURIComponent).join("/")}`
         : `${origin}/collection/campaign-studio.jpg`;
 
-      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+      const html = `<!doctype html><html lang="ms"><head><meta charset="utf-8">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 <meta property="og:type" content="product">
@@ -1428,8 +1438,8 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
 <meta http-equiv="refresh" content="0; url=${esc(target)}">
 <link rel="canonical" href="${esc(target)}">
 </head><body style="font-family:system-ui;padding:2rem;text-align:center">
-<p>Opening ${esc(row ? row.name : "the shop")}…</p>
-<p><a href="${esc(target)}">Continue to ELFIA</a></p>
+<p>Membuka ${esc(row ? row.name : "kedai")}…</p>
+<p><a href="${esc(target)}">Teruskan ke ELFIA</a></p>
 <script>location.replace(${JSON.stringify(target)});</script>
 </body></html>`;
       return new Response(method === "HEAD" ? null : html, {
@@ -1604,20 +1614,20 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     if (path === "/auth/signup" && method === "POST") {
       if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
       const gate = await hitLimit(env, `signup:${callerIp(request)}`, 5, 60);
-      if (!gate.allowed) return err("too_many", "Too many sign-ups from here. Try again later.", 429);
+      if (!gate.allowed) return err("too_many", say("Terlalu banyak pendaftaran dari sini. Cuba lagi nanti.", "Too many sign-ups from here. Try again later."), 429);
 
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       if (str(body?.website, 500)) return json({ ok: true });        // honeypot
       const email = normaliseEmail(str(body?.email, 200) ?? "");
       const name = str(body?.name, 120);
       const password = typeof body?.password === "string" ? body.password : "";
-      if (!looksLikeEmail(email)) return err("invalid_input", "That email address does not look right.", 400);
-      if (!name) return err("invalid_input", "Please tell us your name.", 400);
-      if (password.length < 8) return err("invalid_input", "Please use a password of at least 8 characters.", 400);
-      if (password.length > 200) return err("invalid_input", "That password is too long.", 400);
+      if (!looksLikeEmail(email)) return err("invalid_input", say("Alamat emel itu nampak tidak betul.", "That email address does not look right."), 400);
+      if (!name) return err("invalid_input", say("Sila isi nama anda.", "Please tell us your name."), 400);
+      if (password.length < 8) return err("invalid_input", say("Sila guna kata laluan sekurang-kurangnya 8 aksara.", "Please use a password of at least 8 characters."), 400);
+      if (password.length > 200) return err("invalid_input", say("Kata laluan itu terlalu panjang.", "That password is too long."), 400);
 
       const phone = str(body?.phone, 40);
-      const given = readAddress(body);
+      const given = readAddress(body, lang);
       if ("bad" in given) return err("invalid_input", given.bad, 400);
       const { hash, salt, iter } = await hashPassword(password);
       let created: { id: number } | null = null;
@@ -1634,13 +1644,13 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
            taken" when the real fault is an unmigrated database sends them
            chasing a password they never made. */
         if (/no such table/i.test(String(e))) {
-          return err("not_ready", "Accounts are not switched on yet — the shop needs to finish its setup. You can still order as a guest.", 503);
+          return err("not_ready", say("Akaun belum dibuka lagi. Anda masih boleh membuat pesanan tanpa akaun.", "Accounts are not switched on yet — the shop needs to finish its setup. You can still order as a guest."), 503);
         }
         // UNIQUE(email). Say so plainly: an attacker can discover the same
         // fact by trying to sign in, so hiding it only confuses real people.
-        return err("email_taken", "There is already an account with that email. Sign in, or ask for a password link if you have not set one yet.", 409);
+        return err("email_taken", say("Emel itu sudah ada akaun. Log masuk, atau minta pautan kata laluan jika anda belum menetapkannya.", "There is already an account with that email. Sign in, or ask for a password link if you have not set one yet."), 409);
       }
-      if (!created) return err("server_error", "Could not create the account — please try again.", 500);
+      if (!created) return err("server_error", say("Akaun tidak dapat dibuka. Sila cuba lagi.", "Could not create the account — please try again."), 500);
 
       /* v1.3.0 — PDPA marketing consent: recorded ONLY when the box was
          ticked, with its timestamp; an untouched form consents to nothing.
@@ -1664,7 +1674,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       /* Counts every attempt, not just the failures: a limit that forgives a
          correct guess is not a limit. */
       const gate = await hitLimit(env, `login:${ip}`, 10, 15);
-      if (!gate.allowed) return err("too_many", "Too many attempts — wait fifteen minutes.", 429);
+      if (!gate.allowed) return err("too_many", say("Terlalu banyak cubaan. Tunggu lima belas minit.", "Too many attempts — wait fifteen minutes."), 429);
 
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const email = normaliseEmail(str(body?.email, 200) ?? "");
@@ -1680,7 +1690,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const okPassword = row
         ? await verifyPassword(password, row.pw_hash, row.pw_salt, row.pw_iter)
         : await verifyPassword(password, "0".repeat(64), "00", 100_000);
-      if (!row || !okPassword) return err("bad_login", "That email and password do not match.", 401);
+      if (!row || !okPassword) return err("bad_login", say("Emel dan kata laluan itu tidak sepadan.", "That email and password do not match."), 401);
 
       await env.DB.prepare(`UPDATE customers SET last_login_at = datetime('now') WHERE id = ?1`).bind(row.id).run();
       await clearLimit(env, `login:${ip}`);
@@ -1699,17 +1709,17 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     if (path === "/auth/password-link" && method === "POST") {
       if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
       const gate = await hitLimit(env, `pwlink:${callerIp(request)}`, 5, 60);
-      if (!gate.allowed) return err("too_many", "Too many requests from here. Try again in an hour, or WhatsApp us.", 429);
-      if (!orderMailReady(env)) return err("not_ready", "We cannot send emails right now. WhatsApp us and we will help.", 503);
+      if (!gate.allowed) return err("too_many", say("Terlalu banyak permintaan dari sini. Cuba lagi dalam sejam, atau WhatsApp kami.", "Too many requests from here. Try again in an hour, or WhatsApp us."), 429);
+      if (!orderMailReady(env)) return err("not_ready", say("Kami tidak dapat menghantar emel sekarang. WhatsApp kami untuk bantuan.", "We cannot send emails right now. WhatsApp us and we will help."), 503);
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const email = normaliseEmail(str(body?.email, 200) ?? "");
-      if (!looksLikeEmail(email)) return err("invalid_input", "That email address does not look right.", 400);
+      if (!looksLikeEmail(email)) return err("invalid_input", say("Alamat emel itu nampak tidak betul.", "That email address does not look right."), 400);
       ctx.waitUntil((async () => {
         const row = await env.DB.prepare(`SELECT id FROM customers WHERE email = ?1`).bind(email).first<{ id: number }>();
         /* Five a day to one address, whoever asks: this must not become a way
            to fill a stranger's inbox. */
         if (!row || !(await hitLimit(env, `pwlinkto:${row.id}`, 5, 24 * 60)).allowed) return;
-        await sendPasswordMail(env, storeUrl(env), email, await createPasswordLink(env, row.id));
+        await sendPasswordMail(env, storeUrl(env), email, await createPasswordLink(env, row.id), lang);
       })().catch(() => null));
       return json({ ok: true });
     }
@@ -1717,14 +1727,14 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     if (path === "/auth/password" && method === "POST") {
       if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
       const gate = await hitLimit(env, `setpw:${callerIp(request)}`, 10, 15);
-      if (!gate.allowed) return err("too_many", "Too many attempts — wait fifteen minutes.", 429);
+      if (!gate.allowed) return err("too_many", say("Terlalu banyak cubaan. Tunggu lima belas minit.", "Too many attempts — wait fifteen minutes."), 429);
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const link = typeof body?.token === "string" ? body.token : "";
       const password = typeof body?.password === "string" ? body.password : "";
-      if (password.length < 8) return err("invalid_input", "Please use a password of at least 8 characters.", 400);
-      if (password.length > 200) return err("invalid_input", "That password is too long.", 400);
+      if (password.length < 8) return err("invalid_input", say("Sila guna kata laluan sekurang-kurangnya 8 aksara.", "Please use a password of at least 8 characters."), 400);
+      if (password.length > 200) return err("invalid_input", say("Kata laluan itu terlalu panjang.", "That password is too long."), 400);
       const me = /^[a-f0-9]{64}$/.test(link) ? await spendPasswordLink(env, link, password) : null;
-      if (!me) return err("bad_link", "This link has expired or was already used. Ask for a new one.", 410);
+      if (!me) return err("bad_link", say("Pautan ini sudah tamat tempoh atau sudah digunakan. Minta yang baharu.", "This link has expired or was already used. Ask for a new one."), 410);
       const session = await createSession(env, me.id, request.headers.get("User-Agent"));
       return new Response(JSON.stringify({
         customer: { id: me.id, email: me.email, name: me.name, phone: me.phone, address: me.address },
@@ -1743,7 +1753,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
 
     if (path === "/auth/me" && method === "GET") {
       const me = await currentCustomer(env, request);
-      if (!me) return err("unauthorized", "Not signed in", 401);
+      if (!me) return err("unauthorized", say("Anda belum log masuk.", "Not signed in"), 401);
       /* v1.3.0 — the account page shows the marketing toggle's real state.
          Armored: pre-0012 simply reports false. */
       const consent = await env.DB.prepare(`SELECT marketing_consent_at FROM customers WHERE id = ?1`)
@@ -1754,11 +1764,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     if (path === "/auth/me" && method === "PUT") {
       if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
       const me = await currentCustomer(env, request);
-      if (!me) return err("unauthorized", "Not signed in", 401);
+      if (!me) return err("unauthorized", say("Anda belum log masuk.", "Not signed in"), 401);
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const name = str(body?.name, 120) ?? me.name;
       const phone = body?.phone === undefined ? me.phone : str(body.phone, 40);
-      const given = body?.address === undefined && body?.address_parts === undefined ? { address: me.address } : readAddress(body);
+      const given = body?.address === undefined && body?.address_parts === undefined ? { address: me.address } : readAddress(body, lang);
       if ("bad" in given) return err("invalid_input", given.bad, 400);
       const address = given.address;
       await env.DB.prepare(
@@ -1803,7 +1813,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
        the session's customer id, never on anything the browser sent. */
     if (path === "/auth/orders" && method === "GET") {
       const me = await currentCustomer(env, request);
-      if (!me) return err("unauthorized", "Not signed in", 401);
+      if (!me) return err("unauthorized", say("Anda belum log masuk.", "Not signed in"), 401);
       const { results } = await env.DB.prepare(
         `SELECT order_number, token, status, total_cents, created_at, tracking_no
          FROM orders WHERE customer_id = ?1 ORDER BY created_at DESC LIMIT 100`,
@@ -1818,23 +1828,23 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     if (path === "/auth/claim" && method === "POST") {
       if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
       const me = await currentCustomer(env, request);
-      if (!me) return err("unauthorized", "Not signed in", 401);
+      if (!me) return err("unauthorized", say("Anda belum log masuk.", "Not signed in"), 401);
       const ip = callerIp(request);
       const gate = await hitLimit(env, `claim:${ip}`, 8, 15);
-      if (!gate.allowed) return err("too_many", "Too many attempts — wait fifteen minutes.", 429);
+      if (!gate.allowed) return err("too_many", say("Terlalu banyak cubaan. Tunggu lima belas minit.", "Too many attempts — wait fifteen minutes."), 429);
 
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const number = str(body?.order_number, 40)?.toUpperCase().trim() ?? "";
       const phone = normalisePhone(str(body?.phone, 40) ?? "");
-      const nope = err("not_found", "We could not find that order. Check the order number and the phone number used at checkout.", 404);
+      const nope = err("not_found", say("Kami tidak menjumpai pesanan itu. Semak nombor pesanan dan nombor telefon yang digunakan semasa memesan.", "We could not find that order. Check the order number and the phone number used at checkout."), 404);
       if (!number || phone.length < 9) return nope;
       const guesses = await hitLimit(env, phoneGuessBucket(phone), PHONE_GUESSES, 24 * 60);
-      if (!guesses.allowed) return err("too_many", "Too many attempts for this phone number today. WhatsApp us and we will help.", 429);
+      if (!guesses.allowed) return err("too_many", say("Terlalu banyak cubaan untuk nombor telefon ini hari ini. WhatsApp kami untuk bantuan.", "Too many attempts for this phone number today. WhatsApp us and we will help."), 429);
       const o = await env.DB.prepare(`SELECT id, phone, customer_id FROM orders WHERE order_number = ?1`)
         .bind(number).first<{ id: number; phone: string; customer_id: number | null }>();
       if (!o) return nope;
       if (normalisePhone(o.phone).slice(-9) !== phone.slice(-9)) return nope;
-      if (o.customer_id && o.customer_id !== me.id) return err("already_claimed", "That order already belongs to another account.", 409);
+      if (o.customer_id && o.customer_id !== me.id) return err("already_claimed", say("Pesanan itu sudah ada dalam akaun lain.", "That order already belongs to another account."), 409);
       await env.DB.prepare(`UPDATE orders SET customer_id = ?1 WHERE id = ?2`).bind(me.id, o.id).run();
       await clearLimit(env, `claim:${ip}`);
       await clearLimit(env, phoneGuessBucket(phone));
@@ -1856,7 +1866,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const ip = callerIp(request);
       const gate = await hitLimit(env, `lookup:${ip}`, 8, 15);
       if (!gate.allowed) {
-        return err("too_many", "Too many attempts — wait fifteen minutes, or WhatsApp us and we will find your order.", 429);
+        return err("too_many", say("Terlalu banyak cubaan. Tunggu lima belas minit, atau WhatsApp kami dan kami akan cari pesanan anda.", "Too many attempts — wait fifteen minutes, or WhatsApp us and we will find your order."), 429);
       }
 
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -1865,11 +1875,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       // Deliberately identical whether the order number exists or not — this
       // endpoint must never reveal which order numbers are real.
       const miss = (): Response =>
-        err("not_found", "We could not find that order. Check the order number and the phone number you used at checkout.", 404);
+        err("not_found", say("Kami tidak menjumpai pesanan itu. Semak nombor pesanan dan nombor telefon yang anda gunakan semasa memesan.", "We could not find that order. Check the order number and the phone number you used at checkout."), 404);
       if (!number || phone.length < 9) return miss();
       const guesses = await hitLimit(env, phoneGuessBucket(phone), PHONE_GUESSES, 24 * 60);
       if (!guesses.allowed) {
-        return err("too_many", "Too many attempts for this phone number today. WhatsApp us and we will find your order.", 429);
+        return err("too_many", say("Terlalu banyak cubaan untuk nombor telefon ini hari ini. WhatsApp kami dan kami akan cari pesanan anda.", "Too many attempts for this phone number today. WhatsApp us and we will find your order."), 429);
       }
 
       const o = await env.DB.prepare(`SELECT token, phone FROM orders WHERE order_number = ?1`)
@@ -1896,12 +1906,12 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
       const gate = await hitLimit(env, `byphone:${callerIp(request)}`, 8, 15);
       if (!gate.allowed) {
-        return err("too_many", "Too many attempts — wait fifteen minutes, or WhatsApp us and we will find your order.", 429);
+        return err("too_many", say("Terlalu banyak cubaan. Tunggu lima belas minit, atau WhatsApp kami dan kami akan cari pesanan anda.", "Too many attempts — wait fifteen minutes, or WhatsApp us and we will find your order."), 429);
       }
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       /* 012…, 6012… and +60 12… are one number, stored as it was typed. */
       const national = normalisePhone(str(body?.phone, 40)).replace(/^(60)?0?/, "");
-      if (national.length < 8) return err("invalid_input", "That phone number looks incomplete", 400);
+      if (national.length < 8) return err("invalid_input", say("Nombor telefon itu nampak tidak lengkap.", "That phone number looks incomplete"), 400);
       const { results } = await env.DB.prepare(
         `SELECT status, total_cents, strftime('%Y-%m', created_at, '+8 hours') AS month
          FROM orders
@@ -1922,18 +1932,18 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (!originAllowed(request, env)) return err("forbidden", "Bad origin", 403);
       const o = await env.DB.prepare(`SELECT * FROM orders WHERE token = ?1`)
         .bind(cancelMatch[1]).first<OrderRow & { bill_id?: string | null }>();
-      if (!o) return err("not_found", "Order not found", 404);
+      if (!o) return err("not_found", say("Pesanan tidak dijumpai.", "Order not found"), 404);
       if (o.status === "cancelled") return json({ ok: true, status: "cancelled" });
       if (o.status === "payment_review") {
-        return err("receipt_sent", "You have sent us a receipt for this order, so please WhatsApp us to cancel it.", 409);
+        return err("receipt_sent", say("Anda sudah menghantar resit untuk pesanan ini, jadi sila WhatsApp kami untuk membatalkannya.", "You have sent us a receipt for this order, so please WhatsApp us to cancel it."), 409);
       }
-      const paidAlready = "This order is already paid. WhatsApp us and we will help you cancel or change it.";
+      const paidAlready = say("Pesanan ini sudah dibayar. WhatsApp kami dan kami akan bantu anda membatalkan atau mengubahnya.", "This order is already paid. WhatsApp us and we will help you cancel or change it.");
       if (o.status !== "pending_payment") return err("already_paid", paidAlready, 409);
       if (bayarcashConfigured(env)) {
         const s = await settlePayment(env, o);
         if (s.paid) return err("already_paid", paidAlready, 409);
         if (s.unsure) {
-          return err("payment_unsure", "We could not check with the bank whether this order was paid, so it is not cancelled. Try again in a minute, or WhatsApp us.", 503);
+          return err("payment_unsure", say("Kami tidak dapat menyemak dengan bank sama ada pesanan ini sudah dibayar, jadi ia tidak dibatalkan. Cuba lagi sebentar, atau WhatsApp kami.", "We could not check with the bank whether this order was paid, so it is not cancelled. Try again in a minute, or WhatsApp us."), 503);
         }
       }
       return applyOrderAction(env, ctx, o, "cancel", null, { from: ["pending_payment"], note: "Cancelled by the customer" });
@@ -1950,16 +1960,16 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const o = await env.DB.prepare(`SELECT * FROM orders WHERE token = ?1`)
         .bind(addrMatch[1]).first<OrderRow>();
-      if (!o) return err("not_found", "Order not found", 404);
-      if (o.status === "cancelled") return err("cancelled", "This order was cancelled, so its address cannot change.", 409);
+      if (!o) return err("not_found", say("Pesanan tidak dijumpai.", "Order not found"), 404);
+      if (o.status === "cancelled") return err("cancelled", say("Pesanan ini sudah dibatalkan, jadi alamatnya tidak boleh diubah.", "This order was cancelled, so its address cannot change."), 409);
       if (o.status !== "pending_payment" && o.status !== "payment_review") {
-        return err("preparing", "We are already preparing this order, so its address cannot be changed here. Please WhatsApp us straight away.", 409);
+        return err("preparing", say("Kami sedang menyediakan pesanan ini, jadi alamatnya tidak boleh diubah di sini. Sila WhatsApp kami dengan segera.", "We are already preparing this order, so its address cannot be changed here. Please WhatsApp us straight away."), 409);
       }
-      const given = readAddress({ address_parts: body?.address_parts ?? null });
+      const given = readAddress({ address_parts: body?.address_parts ?? null }, lang);
       if ("bad" in given) return err("invalid_input", given.bad, 400);
       if (given.address === o.address) return json({ ok: true, address: o.address });
       const burst = await hitLimit(env, `address:${o.id}`, 10, 60);
-      if (!burst.allowed) return err("too_many", "This address was changed many times in the last hour. Please WhatsApp us instead.", 429);
+      if (!burst.allowed) return err("too_many", say("Alamat ini sudah diubah banyak kali dalam sejam. Sila WhatsApp kami.", "This address was changed many times in the last hour. Please WhatsApp us instead."), 429);
       const done = await editOrder(env, o, { address: given.address, was: { address: body?.was } }, "customer");
       return done.ok ? json({ ok: true, address: given.address }) : done;
     }
@@ -1968,15 +1978,15 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     if (rcptMatch && method === "POST") {
       const o = await env.DB.prepare(`SELECT id, status FROM orders WHERE token = ?1`)
         .bind(rcptMatch[1]).first<{ id: number; status: Status }>();
-      if (!o) return err("not_found", "Order not found", 404);
+      if (!o) return err("not_found", say("Pesanan tidak dijumpai.", "Order not found"), 404);
       if (o.status !== "pending_payment" && o.status !== "payment_review") {
-        return err("invalid_input", "This order is already confirmed", 400);
+        return err("invalid_input", say("Pesanan ini sudah disahkan.", "This order is already confirmed"), 400);
       }
       const ct = request.headers.get("Content-Type") ?? "";
       const okTypes: Record<string, string> = {
         "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf",
       };
-      if (!okTypes[ct]) return err("invalid_input", "Only JPEG/PNG/WEBP images or PDF are accepted", 400);
+      if (!okTypes[ct]) return err("invalid_input", say("Hanya gambar JPEG/PNG/WEBP atau PDF diterima.", "Only JPEG/PNG/WEBP images or PDF are accepted"), 400);
       if (!request.body) return err("invalid_input", "File body required", 400);
       /* v1.40.0 (security audit ST1) — MEASURE, do not ask.
        *
@@ -1990,7 +2000,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
        * Five megabytes is small enough to hold and is already the promise
        * made to the customer on the upload button. */
       const fileBytes = await request.arrayBuffer();
-      if (fileBytes.byteLength > RECEIPT_MAX) return err("invalid_input", "Maximum 5 MB", 400);
+      if (fileBytes.byteLength > RECEIPT_MAX) return err("invalid_input", say("Maksimum 5 MB.", "Maximum 5 MB"), 400);
       if (fileBytes.byteLength === 0) return err("invalid_input", "File body required", 400);
       // receipts/ prefix: NEVER served by the public /media route — only the
       // admin endpoint below can read it back.
@@ -2004,7 +2014,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
          must not drag the order back to unpaid. */
       if (kept.meta.changes === 0) {
         await env.MEDIA.delete(key).catch(() => null);
-        return err("invalid_input", "This order has just been updated — refresh the page", 409);
+        return err("invalid_input", say("Pesanan ini baru dikemas kini. Muat semula halaman.", "This order has just been updated — refresh the page"), 409);
       }
       await recordOrderEvent(env, o.id, "payment_review", "Receipt uploaded — we are checking it");
       return json({ ok: true }, 201);
@@ -2013,11 +2023,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     /* ---- Stage B: pay online (inert until secrets exist) ---- */
     const payMatch = path.match(/^\/orders\/([a-f0-9]{32})\/pay$/);
     if (payMatch && method === "POST") {
-      if (!bayarcashReady(env)) return err("not_configured", "Online payment is not enabled yet", 501);
+      if (!bayarcashReady(env)) return err("not_configured", say("Bayaran dalam talian belum dibuka.", "Online payment is not enabled yet"), 501);
       const o = await env.DB.prepare(`SELECT * FROM orders WHERE token = ?1`).bind(payMatch[1]).first<OrderRow>();
-      if (!o) return err("not_found", "Order not found", 404);
+      if (!o) return err("not_found", say("Pesanan tidak dijumpai.", "Order not found"), 404);
       if (o.status !== "pending_payment" && o.status !== "payment_review") {
-        return err("invalid_input", "Order is not awaiting payment", 400);
+        return err("invalid_input", say("Pesanan ini tidak menunggu bayaran.", "Order is not awaiting payment"), 400);
       }
       /* v1.42.0 — COUNT WHERE THE PAYER IS STANDING.
          On 29-08 a customer reached Maybank2u and was told "You have been
@@ -2042,7 +2052,8 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const how = body?.method ?? "fpx";
       if (!isPayMethod(how)) return err("invalid_input", "Unknown payment method", 400);
       const label = methodName(how);
-      const refused = `${label} isn't going through at the moment — please choose another way to pay. Your order and its prices are unchanged.`;
+      const refused = say(`${label} tidak berjaya buat masa ini. Sila pilih cara bayaran lain. Pesanan dan harganya tidak berubah.`,
+        `${label} isn't going through at the moment — please choose another way to pay. Your order and its prices are unchanged.`);
       try {
         const inApp = typeof body?.in_app === "string" ? body.in_app.slice(0, 24) : "";
         const key = inApp ? "pay_attempts_in_app" : "pay_attempts_browser";
@@ -2095,7 +2106,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       const nowDue = await env.DB.prepare(`SELECT total_cents FROM orders WHERE id = ?1`)
         .bind(o.id).first<{ total_cents: number }>();
       if (nowDue && nowDue.total_cents !== o.total_cents) {
-        return err("total_changed", "The shop has just updated this order. Refresh the page to see the new total, then pay.", 409);
+        return err("total_changed", say("Kedai baru mengemas kini pesanan ini. Muat semula halaman untuk melihat jumlah baharu, kemudian bayar.", "The shop has just updated this order. Refresh the page to see the new total, then pay."), 409);
       }
       return json({ url: bill.url });
     }
@@ -2110,7 +2121,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
     const verifyMatch = path.match(/^\/orders\/([a-f0-9]{32})\/verify-payment$/);
     if (verifyMatch && method === "POST") {
       const o = await env.DB.prepare(`SELECT * FROM orders WHERE token = ?1`).bind(verifyMatch[1]).first<OrderRow & { bill_id?: string | null }>();
-      if (!o) return err("not_found", "Order not found", 404);
+      if (!o) return err("not_found", say("Pesanan tidak dijumpai.", "Order not found"), 404);
       if (o.status !== "pending_payment" && o.status !== "payment_review" && o.status !== "cancelled") {
         return json({ status: o.status, paid: true });
       }

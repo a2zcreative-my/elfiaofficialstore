@@ -58,6 +58,7 @@ import {
   type Product,
 } from "@/lib/config";
 
+import { useLang } from "../lang";
 import { Swatch, useCloth } from "../order-kit";
 import { Icon, Skel, useDataRefresh } from "../ui";
 
@@ -89,6 +90,7 @@ const GRID = "grid gap-x-10 sm:grid-cols-2";
 /** One shade on the palette: the model, three swatches of the cloth, its
     name, a word for its tone, and its live price. The row opens the product. */
 function Row({ p }: { p: Product }) {
+  const { t } = useLang();
   const { shade } = splitName(p.name);
   const was = comparePrice(p);
   const sold = isSoldOut(p);
@@ -112,7 +114,7 @@ function Row({ p }: { p: Product }) {
         <span className="mt-1 block text-[13px] font-semibold text-elfia-deep">
           {fmtRM(p.price_cents)}
           {was && <s className="ml-1.5 text-xs font-normal text-elfia-muted">{fmtRM(was)}</s>}
-          {sold && <span className="ml-2 text-xs font-normal text-elfia-muted">Sold out</span>}
+          {sold && <span className="ml-2 text-xs font-normal text-elfia-muted">{t("Habis dijual", "Sold out")}</span>}
         </span>
       </span>
     </Link>
@@ -120,6 +122,7 @@ function Row({ p }: { p: Product }) {
 }
 
 export default function Catalog() {
+  const { t } = useLang();
   const [products, setProducts] = useState<Product[] | null>(null);
   /* Same refresh signal as every other page: come back to the tab and the
      catalog is priced correctly, without a reload. */
@@ -154,34 +157,35 @@ export default function Catalog() {
             centre keeps it. */}
         <div className="overflow-hidden rounded-2xl ring-1 ring-elfia-line">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={COVER} alt="ELFIA Catalog"
+          <img src={COVER} alt={t("Katalog ELFIA", "ELFIA Catalog")}
             className="h-[42vh] w-full object-cover object-center sm:h-auto sm:max-h-[60vh]"
             loading="eager" />
         </div>
 
         <div className="mt-6 text-center">
-          <p className="text-[11px] font-semibold tracking-[0.28em] text-elfia-rose uppercase">The lookbook</p>
-          <h1 className="mt-2 text-3xl font-bold text-elfia-ink sm:text-4xl">ELFIA Catalog</h1>
-          <p className="display mt-1.5 text-xl text-elfia-deep">{STORE.tagline}</p>
+          <p className="text-[11px] font-semibold tracking-[0.28em] text-elfia-rose uppercase">{t("Lookbook", "The lookbook")}</p>
+          <h1 className="mt-2 text-3xl font-bold text-elfia-ink sm:text-4xl">{t("Katalog ELFIA", "ELFIA Catalog")}</h1>
+          <p className="display mt-1.5 text-xl text-elfia-deep">{t(STORE.tagline)}</p>
           <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-elfia-muted">
-            Every shade we make, with today&apos;s prices — this page is priced
-            from the shop itself, so what you see here is what you pay.
+            {t("Semua warna kami, dengan harga hari ini — harga di halaman ini terus dari kedai, jadi apa yang anda lihat itulah yang anda bayar.",
+              "Every shade we make, with today's prices — this page is priced from the shop itself, so what you see here is what you pay.")}
           </p>
         </div>
 
         <div className="mt-6 flex flex-wrap justify-center gap-2.5">
           <Link href="/shop"
             className="inline-flex h-11 items-center bg-elfia-deep px-6 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
-            Shop the collection
+            {t("Beli koleksi ini", "Shop the collection")}
           </Link>
           <a href={PDF} target="_blank" rel="noopener noreferrer"
             className="inline-flex h-11 items-center gap-2 border border-elfia-line bg-white px-5 text-sm font-semibold text-elfia-deep transition-colors hover:border-elfia-rose">
             <Icon name="download" size={16} />
-            Open the PDF
+            {t("Buka PDF", "Open the PDF")}
           </a>
         </div>
         <p className="mt-2.5 text-center text-[11px] text-elfia-muted">
-          The PDF is built fresh each time you open it, so its prices are always today&apos;s.
+          {t("PDF ini dibuat baharu setiap kali anda membukanya, jadi harganya sentiasa harga hari ini.",
+            "The PDF is built fresh each time you open it, so its prices are always today's.")}
         </p>
 
         {/* ---- the PDF itself ----
@@ -194,17 +198,17 @@ export default function Catalog() {
         <div className="mt-8 hidden lg:block">
           <object data={PDF} type="application/pdf"
             className="h-[80vh] w-full rounded-2xl ring-1 ring-elfia-line"
-            aria-label="ELFIA Catalog">
+            aria-label={t("Katalog ELFIA", "ELFIA Catalog")}>
             {/* Drawn only if the browser refuses the object — never instead
                 of it, so this is not a second copy competing with the real
                 one. */}
             <div className="flex h-full flex-col items-center justify-center gap-3 rounded-2xl bg-white p-6 text-center">
               <p className="text-sm text-elfia-body">
-                Your browser will not show a PDF inside a page.
+                {t("Pelayar anda tidak dapat memaparkan PDF di dalam halaman.", "Your browser will not show a PDF inside a page.")}
               </p>
               <a href={PDF} target="_blank" rel="noopener noreferrer"
                 className="inline-flex h-11 items-center bg-elfia-deep px-6 text-sm font-semibold text-white">
-                Open it in a new tab
+                {t("Buka dalam tab baharu", "Open it in a new tab")}
               </a>
             </div>
           </object>
@@ -213,10 +217,11 @@ export default function Catalog() {
         {/* ---- the colour palette ---- */}
         <div className="mt-12 text-center">
           <h2 className="text-xl font-bold tracking-[0.1em] text-elfia-deeper uppercase sm:text-2xl">
-            The Color Palette <span aria-hidden className="hidden sm:inline">•</span> <span className="block sm:inline">Shade Catalog</span>
+            {t(<>Palet Warna <span aria-hidden className="hidden sm:inline">•</span> <span className="block sm:inline">Katalog Warna</span></>,
+              <>The Color Palette <span aria-hidden className="hidden sm:inline">•</span> <span className="block sm:inline">Shade Catalog</span></>)}
           </h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-elfia-body">
-            Explore our signature shades, curated tones, and fabric nuances.
+            {t("Terokai warna istimewa kami, tona pilihan dan kehalusan kainnya.", "Explore our signature shades, curated tones, and fabric nuances.")}
           </p>
         </div>
 
@@ -247,7 +252,7 @@ export default function Catalog() {
 
         {products !== null && groups.length === 0 && (
           <p className="mt-12 text-center text-sm text-elfia-muted">
-            Nothing in the shop just now — check back after the next live.
+            {t("Tiada apa-apa di kedai buat masa ini — jenguk semula selepas live akan datang.", "Nothing in the shop just now — check back after the next live.")}
           </p>
         )}
 
@@ -261,7 +266,7 @@ export default function Catalog() {
               </h2>
               <span className="h-px flex-1 border-t border-dashed border-elfia-rose/60" />
               <span className="shrink-0 text-[11px] text-elfia-muted">
-                {items.length} shade{items.length === 1 ? "" : "s"}
+                {t(`${items.length} warna`, `${items.length} shade${items.length === 1 ? "" : "s"}`)}
               </span>
             </div>
 
@@ -272,21 +277,21 @@ export default function Catalog() {
             <div className="mt-6 text-center">
               <Link href={`/shop?c=${g.key}`}
                 className="text-xs font-semibold text-elfia-deep underline underline-offset-4">
-                Shop all {g.label}
+                {t(`Lihat semua ${g.label}`, `Shop all ${g.label}`)}
               </Link>
             </div>
           </section>
         ))}
 
         <div className="mt-14 rounded-2xl border border-elfia-line bg-white p-5 text-center">
-          <p className="text-sm font-semibold text-elfia-ink">Seen something you like?</p>
+          <p className="text-sm font-semibold text-elfia-ink">{t("Ada yang berkenan di hati?", "Seen something you like?")}</p>
           <p className="mt-1 text-xs leading-relaxed text-elfia-muted">
-            Sizes, materials and what is in stock right now are on each
-            product&apos;s own page. Delivery across Malaysia.
+            {t("Saiz, jenis kain dan stok terkini ada di halaman setiap produk. Penghantaran ke seluruh Malaysia.",
+              "Sizes, materials and what is in stock right now are on each product's own page. Delivery across Malaysia.")}
           </p>
           <Link href="/shop"
             className="mt-4 inline-flex h-11 items-center bg-elfia-deep px-6 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
-            Go to the shop
+            {t("Pergi ke kedai", "Go to the shop")}
           </Link>
         </div>
       </div>

@@ -12,6 +12,8 @@
  *
  * Imports nothing: the Worker bundles it. */
 
+import { sayIn, type Lang } from "./lang";
+
 export interface AddressParts {
   unit: string; street: string; area: string; postcode: string; city: string; state: string;
   /** The customer said a postcode and state that look mismatched are right. */
@@ -76,21 +78,23 @@ export function addressMismatch(p: AddressParts): string | null {
 }
 
 /** What is wrong, per field. Empty means the address can be delivered to. */
-export function checkAddress(v: AddressParts): AddressErrors {
+export function checkAddress(v: AddressParts, lang: Lang = "ms"): AddressErrors {
   const p = tidyAddress(v);
+  const t = sayIn(lang);
   const e: AddressErrors = {};
   const letters = (s: string): number => (s.match(/\p{L}/gu) ?? []).length;
-  if (!p.unit) e.unit = "Enter the house, lot or unit number.";
-  if (letters(p.street) < 3) e.street = "Enter the street or kampung name.";
-  if (!/^\d{5}$/.test(p.postcode)) e.postcode = "Enter the 5-digit postcode.";
-  else if (!stateOfPostcode(p.postcode)) e.postcode = "This is not a Malaysian postcode. Please check it.";
-  if (letters(p.city) < 2) e.city = "Enter the city or town.";
-  if (!(STATES as readonly string[]).includes(p.state)) e.state = "Choose the state.";
+  if (!p.unit) e.unit = t("Isi nombor rumah, lot atau unit.", "Enter the house, lot or unit number.");
+  if (letters(p.street) < 3) e.street = t("Isi nama jalan atau kampung.", "Enter the street or kampung name.");
+  if (!/^\d{5}$/.test(p.postcode)) e.postcode = t("Isi poskod 5 digit.", "Enter the 5-digit postcode.");
+  else if (!stateOfPostcode(p.postcode)) e.postcode = t("Ini bukan poskod Malaysia. Sila semak semula.", "This is not a Malaysian postcode. Please check it.");
+  if (letters(p.city) < 2) e.city = t("Isi bandar atau pekan.", "Enter the city or town.");
+  if (!(STATES as readonly string[]).includes(p.state)) e.state = t("Pilih negeri.", "Choose the state.");
   else if (!p.confirmed && !e.postcode && addressMismatch(p)) {
-    e.state = `Postcode ${p.postcode} is usually in ${addressMismatch(p)}. Check both, or tick the box to confirm.`;
+    e.state = t(`Poskod ${p.postcode} biasanya di ${addressMismatch(p)}. Semak kedua-duanya, atau tandakan kotak untuk sahkan.`,
+      `Postcode ${p.postcode} is usually in ${addressMismatch(p)}. Check both, or tick the box to confirm.`);
   }
   for (const k of Object.keys(ADDRESS_MAX) as AddressField[]) {
-    if (!e[k] && p[k].length > ADDRESS_MAX[k]) e[k] = `Please keep this under ${ADDRESS_MAX[k]} characters.`;
+    if (!e[k] && p[k].length > ADDRESS_MAX[k]) e[k] = t(`Maksimum ${ADDRESS_MAX[k]} aksara.`, `Please keep this under ${ADDRESS_MAX[k]} characters.`);
   }
   return e;
 }

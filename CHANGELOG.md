@@ -1,3 +1,26 @@
+## v1.66.0 (31-12-2026) — Bahasa Malaysia first
+
+The owner: "I think this website require Bahasa Malaysia as a main since it is
+a hijab."
+
+- Every customer page now opens in Bahasa Malaysia, and so do page titles,
+  Google and link previews, messages from the shop, and all emails.
+- BM | EN sits at the top right of every page. The choice is remembered on that
+  device. An order placed in English gets its emails in English.
+- Both versions of a sentence sit side by side in the code: `t("Troli",
+  "Cart")` (lib/lang.ts). There is no translation file to fall behind.
+- The tagline has a Bahasa Malaysia version too, as the owner asked:
+  Pandangan Pertama, Milikmu Selamanya. English keeps First Sight, Forever Yours.
+- Left as they are: the shade, tone and collection names, product descriptions
+  typed in the portal, the catalogue PDF, and /admin.
+- Search understands colours in Malay: "biru" finds Ash Blue, Midnight,
+  Luxe and Sky.
+- The terms, shipping and refund policies have a Bahasa Malaysia version. The
+  privacy policy still shows both languages, the reader's own first.
+- The Bahasa Malaysia promotions tick box now says "melalui WhatsApp atau emel",
+  as the English one always has.
+- The portal still sees order history in English. No database change.
+
 ## v1.65.0 (31-12-2026) — Quick order, and add-ons
 
 The owner sent a recording of another shop's order page: "I want to make the

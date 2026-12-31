@@ -14,6 +14,8 @@ const CONFIG = { bank_line: 'MAYBANK 1111 2222 3333 — ELFIA', whatsapp_digits:
 
 const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
 const page = await (await b.newContext({ viewport: { width: 1280, height: 950 } })).newPage();
+/* It reads the English labels; the shop opens in Bahasa Malaysia (v1.66.0). */
+await page.context().addCookies([{ name: 'elfia_lang', value: 'en', url: 'http://localhost:8932' }]);
 const errs = [];
 page.on('pageerror', (e) => errs.push(e.message.slice(0, 140)));
 

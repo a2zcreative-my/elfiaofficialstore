@@ -29,9 +29,11 @@ import {
   type CartLine, type Product, type StoreConfig,
 } from "@/lib/config";
 import LOOKS from "@/lib/looks.json";
+import type { Say } from "@/lib/lang";
 import { LOOK_WIDTH, lookOf, type Look } from "@/lib/look";
 import { shadeCard } from "@/lib/shade-card";
 
+import { useLang } from "./lang";
 import { Icon, Photo, Skel, measure, thumbSrc } from "./ui";
 
 /* ---------- the cart, live ---------- */
@@ -92,7 +94,7 @@ export function addOne(p: Product): "added" | "max" | "full" {
   return "added";
 }
 
-const pieceWord = (n: number): string => `${n} piece${n === 1 ? "" : "s"}`;
+const pieceWord = (n: number, t: Say): string => t(`${n} helai`, `${n} piece${n === 1 ? "" : "s"}`);
 
 /* ---------- a shade, as the catalogue prints it ---------- */
 
@@ -306,6 +308,7 @@ export function Tile({ p, qty, ground = "cream", price = true }: {
   /** What the tile stands on, so the ring around its buttons disappears into it. */
   ground?: "cream" | "veil";
 }) {
+  const { t } = useLang();
   const { shade } = splitName(p.name);
   const out = isSoldOut(p);
   const was = comparePrice(p);
@@ -314,13 +317,13 @@ export function Tile({ p, qty, ground = "cream", price = true }: {
   const [said, setSaid] = useState("");
   useEffect(() => {
     if (!said) return;
-    const t = setTimeout(() => setSaid(""), 2600);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setSaid(""), 2600);
+    return () => clearTimeout(timer);
   }, [said]);
   const add = () => {
     const result = addOne(p);
     if (result === "added") { fly(circle.current); setSaid(""); }
-    else setSaid(result === "max" ? `Only ${maxQty(p)} available` : `An order holds ${CART_MAX_LINES} different items`);
+    else setSaid(result === "max" ? t(`Hanya ada ${maxQty(p)}`, `Only ${maxQty(p)} available`) : t(`Maksimum ${CART_MAX_LINES} jenis barang setiap pesanan`, `An order holds ${CART_MAX_LINES} different items`));
   };
   const ring = ground === "veil" ? "ring-elfia-veil" : "ring-elfia-cream";
   const dot = `absolute bottom-0 flex items-center justify-center rounded-full ring-[3px] ${ring} h-9 w-9 text-[15px]`;
@@ -328,7 +331,8 @@ export function Tile({ p, qty, ground = "cream", price = true }: {
     <div className="flex flex-col items-center text-center">
       <div className="relative w-full">
         <button type="button" onClick={add} disabled={out}
-          aria-label={out ? `${shade}, sold out` : `Add ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} in your order` : ""}`}
+          aria-label={out ? t(`${shade}, habis dijual`, `${shade}, sold out`)
+            : t(`Tambah ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} dalam pesanan anda` : ""}`, `Add ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} in your order` : ""}`)}
           className="block w-full rounded-full transition-transform active:scale-95 disabled:active:scale-100">
           <span ref={circle} className="block"><Swatch p={p} dim={out} /></span>
           {!out && (
@@ -339,7 +343,7 @@ export function Tile({ p, qty, ground = "cream", price = true }: {
           )}
         </button>
         {qty > 0 && (
-          <button type="button" onClick={() => setCartQty(p.id, qty - 1)} aria-label={`One fewer ${shade}`}
+          <button type="button" onClick={() => setCartQty(p.id, qty - 1)} aria-label={t(`Kurangkan satu ${shade}`, `One fewer ${shade}`)}
             className={`${dot} left-0 bg-white text-elfia-deep hover:bg-elfia-veil`}>
             <Minus />
           </button>
@@ -355,8 +359,8 @@ export function Tile({ p, qty, ground = "cream", price = true }: {
           {was && <s className="block font-normal text-elfia-muted">{fmtRM(was)}</s>}
         </span>
       )}
-      {out ? <span className="text-xs text-elfia-muted">Sold out</span>
-        : low && !said ? <span className="text-xs text-elfia-rose">{low} left</span> : null}
+      {out ? <span className="text-xs text-elfia-muted">{t("Habis dijual", "Sold out")}</span>
+        : low && !said ? <span className="text-xs text-elfia-rose">{t(`Tinggal ${low}`, `${low} left`)}</span> : null}
       <span role="status" className="text-xs font-medium text-red-700">{said}</span>
     </div>
   );
@@ -384,12 +388,13 @@ export { Plus as PlusIcon };
 /* ---------- the lines of an order ---------- */
 
 function Stepper({ qty, max, name, onChange }: { qty: number; max: number; name: string; onChange: (qty: number) => void }) {
+  const { t } = useLang();
   return (
     <span className="inline-flex shrink-0 items-center overflow-hidden rounded-[10px] border border-elfia-line bg-white text-elfia-deep @md:rounded-full">
-      <button type="button" aria-label={`One fewer ${name}`} onClick={() => onChange(qty - 1)}
+      <button type="button" aria-label={t(`Kurangkan satu ${name}`, `One fewer ${name}`)} onClick={() => onChange(qty - 1)}
         className="flex h-10 w-9 items-center justify-center hover:bg-elfia-veil"><Minus /></button>
       <span className="w-6 text-center text-sm font-semibold text-elfia-ink tabular-nums">{qty}</span>
-      <button type="button" aria-label={`One more ${name}`} onClick={() => onChange(Math.min(max, qty + 1))} disabled={qty >= max}
+      <button type="button" aria-label={t(`Tambah satu ${name}`, `One more ${name}`)} onClick={() => onChange(Math.min(max, qty + 1))} disabled={qty >= max}
         className="flex h-10 w-9 items-center justify-center hover:bg-elfia-veil disabled:opacity-30"><Plus /></button>
     </span>
   );
@@ -404,11 +409,13 @@ function Stepper({ qty, max, name, onChange }: { qty: number; max: number; name:
     the price each and the bin drop to a second row. The list measures itself, not the
     screen, so the same lines fit wherever they are put. */
 export function OrderLines({ rows }: { rows: OrderRow[] }) {
+  const { t } = useLang();
   return (
     <ul className="@container divide-y divide-elfia-line">
       {rows.map(({ line, product }) => {
         const { shade } = splitName(product.name);
         const max = maxQty(product);
+        const each = t(`${fmtRM(product.price_cents)}/${isAddOn(product) ? "unit" : "helai"}`, `${fmtRM(product.price_cents)} each`);
         return (
           <li key={line.id}
             className="grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3.5 @md:grid-cols-[2.75rem_minmax(0,1fr)_auto_minmax(4.75rem,auto)] @md:gap-x-4 @md:gap-y-0">
@@ -418,9 +425,9 @@ export function OrderLines({ rows }: { rows: OrderRow[] }) {
             </Link>
             <div className="col-start-2 row-start-1 min-w-0 @md:row-span-2">
               <span className="display block text-lg leading-tight text-elfia-ink">{shade}</span>
-              <span className="mt-0.5 hidden text-xs text-elfia-muted @md:block">{fmtRM(product.price_cents)} each</span>
+              <span className="mt-0.5 hidden text-xs text-elfia-muted @md:block">{each}</span>
               {line.qty > max && (
-                <span className="mt-1 block text-xs font-medium text-red-700">Only {max} available. Please reduce the quantity.</span>
+                <span className="mt-1 block text-xs font-medium text-red-700">{t(`Hanya ada ${max}. Sila kurangkan kuantiti.`, `Only ${max} available. Please reduce the quantity.`)}</span>
               )}
             </div>
             <span className="col-start-3 row-start-1 self-start text-right text-[15px] font-semibold text-elfia-ink tabular-nums @md:col-start-4 @md:self-end">
@@ -428,9 +435,9 @@ export function OrderLines({ rows }: { rows: OrderRow[] }) {
             </span>
             <span className="col-start-2 row-start-2 flex items-center gap-3 @md:col-start-3 @md:row-span-2 @md:row-start-1">
               <Stepper qty={line.qty} max={max} name={shade} onChange={(q) => setCartQty(line.id, q)} />
-              <span className="text-xs whitespace-nowrap text-elfia-muted @md:hidden">{fmtRM(product.price_cents)} each</span>
+              <span className="text-xs whitespace-nowrap text-elfia-muted @md:hidden">{each}</span>
             </span>
-            <button type="button" aria-label={`Remove ${shade}`} onClick={() => setCartQty(line.id, 0)}
+            <button type="button" aria-label={t(`Buang ${shade}`, `Remove ${shade}`)} onClick={() => setCartQty(line.id, 0)}
               className="col-start-3 row-start-2 -mr-2 flex h-10 w-10 items-center justify-center justify-self-end text-elfia-muted hover:text-elfia-deep @md:col-start-4 @md:-mr-1.5 @md:h-7 @md:w-7 @md:self-start">
               <Icon name="bin" size={17} />
             </button>
@@ -462,16 +469,17 @@ export function OrderLinesSkeleton({ n }: { n: number }) {
 /** "Remove all", which asks once more before it does: the cart is the only
     copy of the order until it is placed. */
 export function RemoveAll() {
+  const { t } = useLang();
   const [sure, setSure] = useState(false);
   useEffect(() => {
     if (!sure) return;
-    const t = setTimeout(() => setSure(false), 4000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(timer);
   }, [sure]);
   return (
     <button type="button" onClick={() => { if (sure) { writeCart([]); setSure(false); } else setSure(true); }}
       className={`min-h-11 text-sm font-semibold underline underline-offset-4 ${sure ? "text-red-700" : "text-elfia-deep"}`}>
-      {sure ? "Tap again to remove everything" : "Remove all"}
+      {sure ? t("Tekan lagi untuk buang semua", "Tap again to remove everything") : t("Buang semua", "Remove all")}
     </button>
   );
 }
@@ -494,6 +502,7 @@ export function AddOns({ products, lines, toFree, suggest = false, compact = fal
       it for the receipt. Without it, a row of photos with the price on each. */
   compact?: boolean; className?: string;
 }) {
+  const { t } = useLang();
   const [ids, setIds] = useState<number[] | null>(null);
   const [kind, setKind] = useState<"extra" | "shade">("extra");
   useEffect(() => {
@@ -517,12 +526,13 @@ export function AddOns({ products, lines, toFree, suggest = false, compact = fal
   /* The line under the title: the nearest thing to free delivery, when there is one. */
   const closer = toFree > 0 ? offer.filter((p) => p.price_cents >= toFree && qtyOf(p.id) === 0)
     .sort((a, b) => a.price_cents - b.price_cents)[0] : undefined;
-  const title = kind === "extra" ? "Add a little extra" : "Add another shade";
-  const note = closer ? <>Add {splitName(closer.name).shade} and delivery is free.</>
-    : kind === "extra" ? "It goes in the same parcel." : "Same parcel, same delivery.";
+  const title = kind === "extra" ? t("Tambah sedikit lagi", "Add a little extra") : t("Tambah warna lain", "Add another shade");
+  const region = kind === "extra" ? t("Tambahan", "Add-ons") : t("Warna lain", "More shades");
+  const note = closer ? t(`Tambah ${splitName(closer.name).shade} dan penghantaran jadi percuma.`, `Add ${splitName(closer.name).shade} and delivery is free.`)
+    : kind === "extra" ? t("Dihantar dalam bungkusan yang sama.", "It goes in the same parcel.") : t("Bungkusan sama, penghantaran sama.", "Same parcel, same delivery.");
   if (compact) {
     return (
-      <section className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-3 ${className}`} aria-label={kind === "extra" ? "Add-ons" : "More shades"}>
+      <section className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-3 ${className}`} aria-label={region}>
         <div className="min-w-0">
           <h3 className="display text-lg leading-tight text-elfia-ink">{title}</h3>
           <p className="mt-0.5 text-xs text-elfia-muted">{note}</p>
@@ -534,7 +544,7 @@ export function AddOns({ products, lines, toFree, suggest = false, compact = fal
     );
   }
   return (
-    <section className={className} aria-label={kind === "extra" ? "Add-ons" : "More shades"}>
+    <section className={className} aria-label={region}>
       <h3 className="display text-xl leading-tight text-elfia-ink">{title}</h3>
       <p className="mt-0.5 text-[13px] text-elfia-body">{note}</p>
       <div className="mt-3 flex gap-3.5 overflow-x-auto px-1 pt-2 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -546,15 +556,16 @@ export function AddOns({ products, lines, toFree, suggest = false, compact = fal
 
 /** What one tap on an offer does, and what to say when it cannot be added. */
 function useOffer(p: Product): { add: () => void; said: string } {
+  const { t } = useLang();
   const [said, setSaid] = useState("");
   useEffect(() => {
     if (!said) return;
-    const t = setTimeout(() => setSaid(""), 2600);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setSaid(""), 2600);
+    return () => clearTimeout(timer);
   }, [said]);
   const add = () => {
     const result = addOne(p);
-    setSaid(result === "added" ? "" : result === "max" ? `Only ${maxQty(p)} available` : `An order holds ${CART_MAX_LINES} different items`);
+    setSaid(result === "added" ? "" : result === "max" ? t(`Hanya ada ${maxQty(p)}`, `Only ${maxQty(p)} available`) : t(`Maksimum ${CART_MAX_LINES} jenis barang setiap pesanan`, `An order holds ${CART_MAX_LINES} different items`));
   };
   return { add, said };
 }
@@ -563,6 +574,7 @@ function useOffer(p: Product): { add: () => void; said: string } {
     circle, what it adds to the total on a label across the foot of it, its
     name underneath. Tapped, the circle carries how many are in the order. */
 function Extra({ p, qty }: { p: Product; qty: number }) {
+  const { t } = useLang();
   const { shade } = splitName(p.name);
   const was = comparePrice(p);
   const low = lowStock(p);
@@ -570,7 +582,7 @@ function Extra({ p, qty }: { p: Product; qty: number }) {
   return (
     <div className="flex w-[6.25rem] shrink-0 flex-col items-center text-center">
       <button type="button" onClick={add}
-        aria-label={`Add ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} in your order` : ""}`}
+        aria-label={t(`Tambah ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} dalam pesanan anda` : ""}`, `Add ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} in your order` : ""}`)}
         className="relative block w-full pb-3 transition-transform active:scale-95">
         <span className="mx-auto block w-[88%]"><Swatch p={p} sizes="120px" /></span>
         <span className="absolute bottom-0 left-1/2 flex -translate-x-1/2 flex-col items-center rounded-full bg-white px-2.5 py-1 text-xs leading-tight font-semibold whitespace-nowrap text-elfia-deep shadow-[0_1px_5px_rgb(51_10_15/0.22)]">
@@ -584,7 +596,7 @@ function Extra({ p, qty }: { p: Product; qty: number }) {
         )}
       </button>
       <Link href={`/p?id=${p.id}`} className="mt-1.5 block text-[13px] leading-tight text-elfia-ink hover:underline hover:underline-offset-4">{shade}</Link>
-      {low && !said ? <span className="mt-1 bg-elfia-blush px-1.5 py-0.5 text-[11px] leading-tight text-elfia-body">{low} left</span> : null}
+      {low && !said ? <span className="mt-1 bg-elfia-blush px-1.5 py-0.5 text-[11px] leading-tight text-elfia-body">{t(`Tinggal ${low}`, `${low} left`)}</span> : null}
       <span role="status" className="text-[11px] leading-tight font-medium text-red-700">{said}</span>
     </div>
   );
@@ -594,12 +606,13 @@ function Extra({ p, qty }: { p: Product; qty: number }) {
     total, its name under it. Tapped, it shows how many are in the order; the
     line it makes on the receipt is where one is taken back out. */
 function Chip({ p, qty }: { p: Product; qty: number }) {
+  const { t } = useLang();
   const { shade } = splitName(p.name);
   const { add, said } = useOffer(p);
   return (
     <span className="flex flex-col items-center">
       <button type="button" onClick={add}
-        aria-label={`Add ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} in your order` : ""}`}
+        aria-label={t(`Tambah ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} dalam pesanan anda` : ""}`, `Add ${shade}, ${fmtRM(p.price_cents)}${qty ? `. ${qty} in your order` : ""}`)}
         className={`relative inline-flex h-9 items-center gap-1 rounded-full border bg-white py-0.5 pr-2 pl-0.5 text-[11.5px] font-semibold sm:gap-1.5 sm:pr-2.5 sm:pl-1 sm:text-xs whitespace-nowrap text-elfia-deep transition-colors active:scale-95 ${qty ? "border-elfia-deep" : "border-elfia-line hover:border-elfia-rose"}`}>
         <span className="block w-7 shrink-0"><Swatch p={p} sizes="40px" /></span>
         + {fmtRM(p.price_cents)}
@@ -626,13 +639,15 @@ export function FreeDelivery({ order, config, priced, strip = false, className =
   /** One line from edge to edge, without the bar: the order panel's form. */
   strip?: boolean; className?: string;
 }) {
+  const { t } = useLang();
   if (!priced || !config) return <Skel className={`${strip ? "h-9" : "h-[3.25rem]"} w-full ${className}`} />;
   if (config.free_above_cents <= 0) return null;
   const met = order.toFree === 0;
   const pct = Math.min(100, Math.round((order.subtotal / config.free_above_cents) * 100));
-  const words = order.pieces === 0 ? <span>Free delivery from {fmtRM(config.free_above_cents)}</span>
-    : met ? <span>Free Delivery Unlocked! ({fmtRM(config.free_above_cents)} met)</span>
-    : <span>Add <span className="font-bold text-elfia-deep">{fmtRM(order.toFree)}</span> more for free delivery</span>;
+  const words = order.pieces === 0 ? <span>{t(`Penghantaran percuma dari ${fmtRM(config.free_above_cents)}`, `Free delivery from ${fmtRM(config.free_above_cents)}`)}</span>
+    : met ? <span>{t(`Penghantaran percuma! (cukup ${fmtRM(config.free_above_cents)})`, `Free Delivery Unlocked! (${fmtRM(config.free_above_cents)} met)`)}</span>
+    : <span>{t(<>Tambah <span className="font-bold text-elfia-deep">{fmtRM(order.toFree)}</span> lagi untuk penghantaran percuma</>,
+      <>Add <span className="font-bold text-elfia-deep">{fmtRM(order.toFree)}</span> more for free delivery</>)}</span>;
   const icon = <Icon name={met ? "check" : "truck"} size={16} strokeWidth={met ? 2.2 : undefined} className={`shrink-0 ${met ? "" : "text-elfia-rose"}`} />;
   if (strip) {
     return (
@@ -657,20 +672,21 @@ export function FreeDelivery({ order, config, priced, strip = false, className =
     distance to free delivery has been said at the top (FreeDelivery).
     Skeletons until the prices and the delivery charge are in. */
 export function Totals({ order, config, priced }: { order: Order; config: StoreConfig | null; priced: boolean }) {
+  const { t } = useLang();
   const { subtotal, shipping } = order;
   const known = priced && config !== null && shipping !== null;
   return (
     <div className="text-[15px] text-elfia-ink">
       <div className="flex items-center justify-between">
-        <span>Subtotal:</span>
+        <span>{t("Jumlah kecil:", "Subtotal:")}</span>
         {priced ? <span className="tabular-nums">{fmtRM(subtotal)}</span> : <Skel className="h-3.5 w-16" />}
       </div>
       <div className="mt-1.5 flex items-center justify-between">
-        <span>Shipping:</span>
-        {known ? <span className="tabular-nums">{shipping === 0 ? "FREE" : fmtRM(shipping)}</span> : <Skel className="h-3.5 w-12" />}
+        <span>{t("Penghantaran:", "Shipping:")}</span>
+        {known ? <span className="tabular-nums">{shipping === 0 ? t("PERCUMA", "FREE") : fmtRM(shipping)}</span> : <Skel className="h-3.5 w-12" />}
       </div>
       <div className="mt-3 flex items-center justify-between border-t border-elfia-line pt-3 text-[17px] font-bold">
-        <span>Total:</span>
+        <span>{t("Jumlah:", "Total:")}</span>
         {known ? <span className="tabular-nums">{fmtRM(subtotal + shipping)}</span> : <Skel className="h-5 w-24" />}
       </div>
     </div>
@@ -687,6 +703,7 @@ export function Sheet({ open, onClose, title, note, footer, children }: {
   /** Stays at the foot of the sheet while the order scrolls above it. */
   footer?: ReactNode; children: ReactNode;
 }) {
+  const { t } = useLang();
   const close = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!open) return;
@@ -715,7 +732,7 @@ export function Sheet({ open, onClose, title, note, footer, children }: {
           <button ref={close} type="button" onClick={onClose}
             className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[10px] border border-elfia-line px-4 text-sm font-semibold text-elfia-ink hover:bg-elfia-veil">
             <Icon name="close" size={15} strokeWidth={2} />
-            Close
+            {t("Tutup", "Close")}
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
@@ -783,6 +800,7 @@ function Fold({ p, i, top }: { p: Product; i: number; top: boolean }) {
     its name on a tag, standing on the ELFIA box in front of the catalogue's
     circle. Decoration only: the receipt beside it says the same in words. */
 export function Stack({ rows, className = "" }: { rows: OrderRow[]; className?: string }) {
+  const { t } = useLang();
   /* Scarves at the bottom, add-ons on top; one fold per piece. */
   const pieces = [...rows.filter((r) => !isAddOn(r.product)), ...rows.filter((r) => isAddOn(r.product))]
     .flatMap((r) => Array.from({ length: r.line.qty }, (_, n) => ({ p: r.product, key: `${r.product.id}-${n}` })));
@@ -795,7 +813,7 @@ export function Stack({ rows, className = "" }: { rows: OrderRow[]; className?: 
       <div className="relative z-10 -mb-[23px] flex w-[76%] flex-col-reverse items-center">
         {shown.map((x, i) => <Fold key={x.key} p={x.p} i={i} top={i === topScarf} />)}
         {more > 0 && (
-          <span className="mb-1.5 bg-white px-2.5 py-1 text-xs font-semibold text-elfia-deep">+{more} more</span>
+          <span className="mb-1.5 bg-white px-2.5 py-1 text-xs font-semibold text-elfia-deep">{t(`+${more} lagi`, `+${more} more`)}</span>
         )}
       </div>
       {/* the box they go into: its top, seen from a little above, then its
@@ -816,13 +834,14 @@ export function Stack({ rows, className = "" }: { rows: OrderRow[]; className?: 
 /** A paper receipt, torn top and bottom (.receipt in globals.css), under the
     ELFIA name. The shadow is on the wrapper: a mask cuts a shadow off too. */
 export function Receipt({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const { t } = useLang();
   return (
     <div className={`receipt-wrap ${className}`}>
       <div className="receipt px-5 pt-9 pb-10 sm:px-8">
         <div className="text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="ELFIA" className="mx-auto h-7 w-auto" />
-          <p className="display mt-2 text-lg leading-none text-elfia-deep">{STORE.tagline}</p>
+          <p className="display mt-2 text-lg leading-none text-elfia-deep">{t(STORE.tagline)}</p>
         </div>
         {children}
       </div>

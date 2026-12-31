@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 
 import { collectionsOf, fmtRM, isSoldOut, shadesOf, type Product } from "@/lib/config";
 
+import { useLang } from "./../lang";
 import { EmptyState, Skel, Spotlight, useDataRefresh } from "./../ui";
 
 /** One photo per collection, never the same one twice while there is another
@@ -38,6 +39,7 @@ function covers(groups: Product[][]): (string | null)[] {
 const GRID = "mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:gap-x-3.5 sm:gap-y-9 lg:grid-cols-4";
 
 export default function CategoriesPage() {
+  const { t } = useLang();
   const [products, setProducts] = useState<Product[] | null>(null);
 
   /* v1.16.0 — `refresh` re-runs this same fetch when the customer returns
@@ -57,7 +59,7 @@ export default function CategoriesPage() {
   const from = (items: Product[]) => Math.min(...items.map((p) => p.price_cents));
   const cards = [
     ...rows.map(({ g, items }) => ({ key: g.key, href: `/shop?c=${g.key}`, label: g.label, blurb: g.blurb, items })),
-    { key: "everything", href: "/shop", label: "All shades", blurb: undefined, items: all },
+    { key: "everything", href: "/shop", label: t("Semua warna", "All shades"), blurb: undefined, items: all },
   ];
   const photos = covers(cards.map((card) => card.items));
 
@@ -65,7 +67,7 @@ export default function CategoriesPage() {
     <main className="px-4 py-4 sm:px-6 sm:py-8 lg:px-10">
       <div className="mx-auto w-full max-w-shop">
         <h1 className="text-elfia-ink">Pilih koleksi kegemaran anda</h1>
-        <p className="mt-1.5 text-[15px] text-elfia-body">Choose a collection to see every shade in it.</p>
+        <p className="mt-1.5 text-[15px] text-elfia-body">{t("Tekan satu koleksi untuk lihat semua warna di dalamnya.", "Choose a collection to see every shade in it.")}</p>
 
         {/* v1.44.0 — skeleton until the first fetch lands, on the same grid
             and in the same shape as the cards, so nothing shifts. */}
@@ -93,9 +95,9 @@ export default function CategoriesPage() {
                 {/* v1.10.0 — a collection named in the portal carries no
                     blurb, and inventing one for it would be the shop putting
                     words in her mouth. The count line below says enough. */}
-                {blurb && <span className="mt-0.5 block text-[13px] text-elfia-muted">{blurb}</span>}
+                {blurb && <span className="mt-0.5 block text-[13px] text-elfia-muted">{t(blurb)}</span>}
                 <span className="mt-1 block text-[15px] text-elfia-body">
-                  {items.length} item{items.length === 1 ? "" : "s"} · from <span className="font-semibold whitespace-nowrap text-elfia-deep">{fmtRM(from(items))}</span>
+                  {t(`${items.length} produk · dari`, `${items.length} item${items.length === 1 ? "" : "s"} · from`)} <span className="font-semibold whitespace-nowrap text-elfia-deep">{fmtRM(from(items))}</span>
                 </span>
               </Link>
             ))}
@@ -104,9 +106,9 @@ export default function CategoriesPage() {
 
         {products !== null && rows.length === 0 && (
           <div className="mt-5">
-            <EmptyState icon="grid" title="No collections yet"
-              note="Products appear here as soon as they are added in the admin."
-              cta={{ href: "/shop", label: "Open the shop" }} />
+            <EmptyState icon="grid" title={t("Belum ada koleksi", "No collections yet")}
+              note={t("Produk akan muncul di sini sebaik sahaja ditambah di admin.", "Products appear here as soon as they are added in the admin.")}
+              cta={{ href: "/shop", label: t("Buka kedai", "Open the shop") }} />
           </div>
         )}
       </div>

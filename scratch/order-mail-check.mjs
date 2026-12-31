@@ -91,24 +91,34 @@ try {
   ok("placed: one email, to the buyer, from the shop", m.length === 1 && m[0].to === "Buyer@Mail.test" && m[0].from.email === "orders@shop.test", JSON.stringify(m));
   const placed = m[0];
   ok("it has the order number, total and link", placed.subject.includes(o.order_number) && [placed.text, placed.html].every((t) => t.includes(`https://shop.test/order?t=${o.token}`)) && placed.text.includes("RM 38.00"));
+  ok("it is in Bahasa Malaysia", /Kami sudah terima pesanan anda/.test(placed.text) && placed.html.includes('lang="ms"') && !/Pay |Total|Delivery|order/.test(placed.text.replace(/https?:\S+/g, "")), placed.text);
   ok("it never repeats what the customer typed", !/bad\.test|Secret Road/.test(placed.text + placed.html));
   ok("a product name cannot inject html", placed.html.includes("Lumi &lt;Test&gt;") && !placed.html.includes("<Test>"));
   ok("the next minute sends nothing", (await tick()).length === 0);
   await act(o, "confirm_paid"); m = await tick(); const paid = m[0];
-  ok("paid: one email", m.length === 1 && /Payment received/.test(paid.subject));
+  ok("paid: one email", m.length === 1 && /Bayaran diterima/.test(paid.subject));
   await act(o, "ship", { tracking_no: "630012345678", tracking_courier: "jnt" }); m = await tick(); const shipped = m[0];
-  ok("shipped: number and courier link", m.length === 1 && shipped.text.includes("630012345678") && /Track parcel: https:\/\//.test(shipped.text), shipped?.text);
+  ok("shipped: number and courier link", m.length === 1 && shipped.text.includes("630012345678") && /Jejak bungkusan: https:\/\//.test(shipped.text), shipped?.text);
   await act(o, "update_tracking", { tracking_no: "630099999999" }); await act(o, "update_tracking", { tracking_no: "630099999999" }); m = await tick();
   ok("a corrected number: one email with the new one", m.length === 1 && m[0].text.includes("630099999999") && !m[0].text.includes("630012345678"));
 
+  console.log("\nordered from the English page");
+  const enBody = await (await call("/orders", "POST", { customer: { name: "Jane", phone: "0191234567", address: "9 Secret Road", email: "jane@mail.test" }, items: [{ id: pid, qty: 1 }] },
+    { Origin: "http://localhost:3000", Cookie: "a=1; elfia_lang=en", "CF-Connecting-IP": "10.7.7.7" })).json();
+  m = await tick();
+  ok("its emails are in English", m.length === 1 && /received\. Please pay/.test(m[0].subject) && /We have your order/.test(m[0].text) && m[0].html.includes('lang="en"') && !/Pesanan|Jumlah/.test(m[0].text), m[0]?.text);
+  const jane = { id: (await db.prepare("SELECT id FROM orders WHERE token = ?").bind(enBody.token).first()).id };
+  await act(jane, "confirm_paid"); m = await tick();
+  ok("and stay in English when the shop moves the order", m.length === 1 && /Payment received/.test(m[0].subject));
+
   console.log("\ncancelled, and news that is out of date");
   o = await order("c@mail.test"); await tick(); await act(o, "cancel"); m = await tick(); const cancelled = m[0];
-  ok("cancelled: one email", m.length === 1 && /was cancelled/.test(cancelled.subject));
+  ok("cancelled: one email", m.length === 1 && /dibatalkan/.test(cancelled.subject));
   o = await order("c2@mail.test"); await db.prepare("UPDATE orders SET expires_at = datetime('now', '-1 minute') WHERE id = ?").bind(o.id).run();
   m = await tick();
-  ok("time ran out: cancelled only, no request to pay", m.length === 1 && /was cancelled/.test(m[0].subject), m.map((x) => x.subject).join());
+  ok("time ran out: cancelled only, no request to pay", m.length === 1 && /dibatalkan/.test(m[0].subject), m.map((x) => x.subject).join());
   o = await order("c3@mail.test"); await act(o, "confirm_paid"); m = await tick();
-  ok("paid within the minute: no request to pay", m.length === 1 && /Payment received/.test(m[0].subject));
+  ok("paid within the minute: no request to pay", m.length === 1 && /Bayaran diterima/.test(m[0].subject));
 
   console.log("\nno email, or a bad one");
   o = await order(undefined); ok("no email given: nothing queued", (await log(o)).length === 0 && (await tick()).length === 0);

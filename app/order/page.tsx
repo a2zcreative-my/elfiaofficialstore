@@ -26,6 +26,7 @@
 import { AddressFields, focusFirstError } from "./../address-fields";
 import { EMPTY_ADDRESS, checkAddress, parseAddress, type AddressErrors, type AddressParts } from "@/lib/address";
 import { currentBrowser, escapeHatch, type InAppBrowser } from "@/lib/in-app-browser";
+import type { Bi, Lang, Say } from "@/lib/lang";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -33,23 +34,38 @@ import Link from "next/link";
 
 import { accountDigits, btnClass, btnGhost, cardClass, fmtRM, fmtWhen, refillCart, type OrderEvent, type OrderView } from "@/lib/config";
 
+import { useLang } from "./../lang";
 import { Icon, Skel, SkelText } from "./../ui";
 
 type OnlineMethod = "fpx" | "duitnow_qr" | "boost_payflex";
 /** The online ways to pay and, for each, what the customer does. The keys are
     the Worker's (CHANNELS in bayarcash.ts). `phone` replaces the steps on a
     small screen, where nobody can scan the code they are looking at. */
-const BACK = "Return to this page. We confirm it by itself.";
-const ONLINE: { id: OnlineMethod; title: string; hint?: string; steps: string[]; phone?: string[]; note?: string }[] = [
-  { id: "fpx", title: "Online banking (FPX)",
-    steps: ["Press Pay and choose your bank.", "Log in and approve the payment.", BACK] },
-  { id: "duitnow_qr", title: "DuitNow QR", hint: "bank app or e-wallet",
-    steps: ["Press Pay to open the QR code.", "Scan it with your bank app or e-wallet.", BACK],
-    phone: ["Press Pay, then save or screenshot the QR code.", "In your bank app or e-wallet, open the scanner and pick that picture.", BACK] },
-  { id: "boost_payflex", title: "Boost PayFlex", hint: "pay later",
-    steps: ["Press Pay to open Boost PayFlex.", "Follow Boost's steps to approve it.", BACK],
-    note: "Boost decides whether you qualify, and its own terms apply." },
+const BACK: Bi = { ms: "Kembali ke halaman ini. Bayaran disahkan secara automatik.", en: "Return to this page. We confirm it by itself." };
+const ONLINE: { id: OnlineMethod; title: Bi; hint?: Bi; steps: Bi[]; phone?: Bi[]; note?: Bi }[] = [
+  { id: "fpx", title: { ms: "Perbankan dalam talian (FPX)", en: "Online banking (FPX)" },
+    steps: [
+      { ms: "Tekan Bayar dan pilih bank anda.", en: "Press Pay and choose your bank." },
+      { ms: "Log masuk dan luluskan bayaran.", en: "Log in and approve the payment." }, BACK] },
+  { id: "duitnow_qr", title: { ms: "DuitNow QR", en: "DuitNow QR" }, hint: { ms: "aplikasi bank atau e-wallet", en: "bank app or e-wallet" },
+    steps: [
+      { ms: "Tekan Bayar untuk membuka kod QR.", en: "Press Pay to open the QR code." },
+      { ms: "Imbas dengan aplikasi bank atau e-wallet anda.", en: "Scan it with your bank app or e-wallet." }, BACK],
+    phone: [
+      { ms: "Tekan Bayar, kemudian simpan atau tangkap layar kod QR itu.", en: "Press Pay, then save or screenshot the QR code." },
+      { ms: "Dalam aplikasi bank atau e-wallet anda, buka pengimbas dan pilih gambar itu.", en: "In your bank app or e-wallet, open the scanner and pick that picture." }, BACK] },
+  { id: "boost_payflex", title: { ms: "Boost PayFlex", en: "Boost PayFlex" }, hint: { ms: "bayar kemudian", en: "pay later" },
+    steps: [
+      { ms: "Tekan Bayar untuk membuka Boost PayFlex.", en: "Press Pay to open Boost PayFlex." },
+      { ms: "Ikut langkah Boost untuk meluluskannya.", en: "Follow Boost's steps to approve it." }, BACK],
+    note: { ms: "Boost yang menentukan sama ada anda layak, dan termanya sendiri terpakai.", en: "Boost decides whether you qualify, and its own terms apply." } },
 ];
+
+/** The way out of an app's browser. The English is in lib/in-app-browser.ts. */
+const escapeHatchMs = (b: InAppBrowser): string =>
+  b.platform === "ios" ? "Tekan ikon … atau kompas di penjuru halaman ini dan pilih “Open in Safari” (Buka dalam Safari), kemudian bayar dari situ."
+  : b.platform === "android" ? "Tekan menu ⋮ di penjuru halaman ini dan pilih “Open in browser” (Buka dalam pelayar, iaitu Chrome), kemudian bayar dari situ."
+  : "Buka halaman ini dalam pelayar web biasa anda, kemudian bayar dari situ.";
 
 /** v1.4.0 (security audit C10) — a link is rendered only if it is really an
     https:// URL. The courier links are built server-side from a fixed map, so
@@ -62,28 +78,33 @@ function httpsOnly(raw: string | null | undefined): string | null {
 }
 
 /** "3 hours 12 minutes" / "18 minutes" / "" once it has passed. */
-function timeLeft(iso: string | null | undefined): string {
+function timeLeft(iso: string | null | undefined, t: Say): string {
   if (!iso) return "";
   const ms = Date.parse(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`) - Date.now();
   if (!Number.isFinite(ms) || ms <= 0) return "";
   const mins = Math.floor(ms / 60000);
   const h = Math.floor(mins / 60), m = mins % 60;
-  if (h === 0) return `${m} minute${m === 1 ? "" : "s"}`;
-  return `${h} hour${h === 1 ? "" : "s"}${m ? ` ${m} minute${m === 1 ? "" : "s"}` : ""}`;
+  if (h === 0) return t(`${m} minit`, `${m} minute${m === 1 ? "" : "s"}`);
+  return t(`${h} jam${m ? ` ${m} minit` : ""}`,
+    `${h} hour${h === 1 ? "" : "s"}${m ? ` ${m} minute${m === 1 ? "" : "s"}` : ""}`);
 }
 
 /** The four stages a customer cares about, and the order status that starts each. */
-const STAGES = ["Payment", "Packing", "Shipped", "Delivered"];
+const STAGES: Bi[] = [
+  { ms: "Bayaran", en: "Payment" }, { ms: "Dibungkus", en: "Packing" },
+  { ms: "Dihantar", en: "Shipped" }, { ms: "Diterima", en: "Delivered" },
+];
 const STAGE_OF: Record<string, number> = { pending_payment: 0, payment_review: 0, paid: 1, shipped: 2, completed: 3 };
 function Stages({ status }: { status: string }) {
   const at = STAGE_OF[status] ?? 0;
+  const { t } = useLang();
   return (
-    <ol className="mt-5 flex gap-1.5" aria-label="Order progress">
+    <ol className="mt-5 flex gap-1.5" aria-label={t("Status pesanan", "Order progress")}>
       {STAGES.map((label, i) => (
-        <li key={label} aria-current={i === at ? "step" : undefined}
+        <li key={label.en} aria-current={i === at ? "step" : undefined}
           className={`flex-1 border-t-[3px] pt-1.5 text-xs ${i <= at ? "border-elfia-deep" : "border-elfia-blush"} ${
             i === at ? "font-semibold text-elfia-deep" : i < at ? "text-elfia-body" : "text-elfia-muted"}`}>
-          {label}{i < at && <span className="sr-only"> (done)</span>}
+          {t(label)}{i < at && <span className="sr-only">{t(" (selesai)", " (done)")}</span>}
         </li>
       ))}
     </ol>
@@ -91,25 +112,60 @@ function Stages({ status }: { status: string }) {
 }
 
 /** When each step happened, from the order's own history. Never a made-up time. */
-const HISTORY_LABEL: Record<string, string> = {
-  pending_payment: "Order placed", payment_review: "Receipt received", paid: "Payment confirmed",
-  shipped: "Shipped", completed: "Delivered",
+const HISTORY_LABEL: Record<string, Bi> = {
+  pending_payment: { ms: "Pesanan dibuat", en: "Order placed" },
+  payment_review: { ms: "Resit diterima", en: "Receipt received" },
+  paid: { ms: "Bayaran disahkan", en: "Payment confirmed" },
+  shipped: { ms: "Dihantar", en: "Shipped" },
+  completed: { ms: "Diterima", en: "Delivered" },
 };
+/** The Worker stores its notes in English, because the owner's portal reads
+    them. These are the ones it writes (recordOrderEvent in worker/src/index.ts);
+    any other note is shown as it is. */
+const NOTES_MS: [RegExp, string][] = [
+  [/^Order placed$/, "Pesanan dibuat"],
+  [/^Receipt uploaded — we are checking it$/, "Resit dimuat naik — kami sedang menyemaknya"],
+  [/^Paid online — confirmed with the bank$/, "Dibayar dalam talian — disahkan dengan bank"],
+  [/^Paid online \(FPX\) — confirmed with the bank$/, "Dibayar dalam talian (FPX) — disahkan dengan bank"],
+  [/^Payment confirmed — we are packing your order$/, "Bayaran disahkan — kami sedang membungkus pesanan anda"],
+  [/^Handed to the courier$/, "Diserahkan kepada kurier"],
+  [/^Handed to the courier — tracking (.+)$/, "Diserahkan kepada kurier — nombor penjejakan $1"],
+  [/^Tracking number updated - now (.+)$/, "Nombor penjejakan dikemas kini - kini $1"],
+  [/^Delivered$/, "Diterima"],
+  [/^Order cancelled$/, "Pesanan dibatalkan"],
+  [/^Cancelled by the customer$/, "Dibatalkan oleh pelanggan"],
+  [/^Released — payment was not received in time\. You are welcome to order again\.$/, "Dilepaskan — bayaran tidak diterima dalam tempohnya. Anda boleh membuat pesanan semula."],
+  [/^Postage changed from (RM [\d.]+) to (RM [\d.]+) — new total (RM [\d.]+)$/, "Kos penghantaran diubah daripada $1 kepada $2 — jumlah baharu $3"],
+  [/^Delivery address changed by the customer$/, "Alamat penghantaran diubah oleh pelanggan"],
+  [/^Delivery details updated by the shop$/, "Maklumat penghantaran dikemas kini oleh kedai"],
+  [/^Recorded before status history was kept$/, "Direkodkan sebelum sejarah status disimpan"],
+];
+function noteIn(note: string, lang: Lang): string {
+  if (lang === "en") return note;
+  const known = (s: string): string | null => {
+    const hit = NOTES_MS.find(([re]) => re.test(s));
+    return hit ? s.replace(...hit) : null;
+  };
+  /* An edit can leave two notes in one, joined with a full stop. */
+  const parts = note.split(". ").map(known);
+  return known(note) ?? (parts.includes(null) ? note : parts.join(". "));
+}
 function History({ events }: { events: OrderEvent[] }) {
+  const { lang, t } = useLang();
   const seen = events.filter((e, i) => HISTORY_LABEL[e.status] && events.findIndex((x) => x.status === e.status) === i);
   if (seen.length === 0) return null;
   return (
     <div className={`${cardClass} p-5`}>
-      <h2 className="text-sm font-semibold text-elfia-ink">Order history</h2>
+      <h2 className="text-sm font-semibold text-elfia-ink">{t("Sejarah pesanan", "Order history")}</h2>
       <ul className="mt-2 space-y-2 text-sm">
         {seen.map((e) => (
           <li key={e.status} className="flex justify-between gap-3">
             <span className="min-w-0 text-elfia-body">
-              {HISTORY_LABEL[e.status]}
+              {t(HISTORY_LABEL[e.status]!)}
               {/* the note only earns its place when it says something the label does not */}
-              {e.note && e.note !== HISTORY_LABEL[e.status] && <span className="block text-xs text-elfia-muted">{e.note}</span>}
+              {e.note && e.note !== HISTORY_LABEL[e.status]!.en && <span className="block text-xs text-elfia-muted">{noteIn(e.note, lang)}</span>}
             </span>
-            <span className="shrink-0 text-xs leading-5 text-elfia-muted">{fmtWhen(e.created_at)}</span>
+            <span className="shrink-0 text-xs leading-5 text-elfia-muted">{fmtWhen(e.created_at, lang)}</span>
           </li>
         ))}
       </ul>
@@ -118,10 +174,11 @@ function History({ events }: { events: OrderEvent[] }) {
 }
 
 /** The numbered guide inside the chosen payment method. */
-function Guide({ steps, className = "" }: { steps: string[]; className?: string }) {
+function Guide({ steps, className = "" }: { steps: Bi[]; className?: string }) {
+  const { t } = useLang();
   return (
     <ol className={`list-decimal space-y-1 pl-4 text-sm leading-relaxed text-elfia-body marker:text-elfia-muted ${className}`}>
-      {steps.map((t) => <li key={t}>{t}</li>)}
+      {steps.map((s) => <li key={s.en}>{t(s)}</li>)}
     </ol>
   );
 }
@@ -179,7 +236,7 @@ function OrderSkeleton() {
         <Skel className="mt-2.5 h-3.5 w-64 max-w-full" />
         <div className="mt-5 flex gap-1.5">
           {STAGES.map((s) => (
-            <div key={s} className="flex-1"><Skel className="h-[3px] w-full" /><Skel className="mt-2 h-3 w-14" /></div>
+            <div key={s.en} className="flex-1"><Skel className="h-[3px] w-full" /><Skel className="mt-2 h-3 w-14" /></div>
           ))}
         </div>
         <div className={COLUMNS}>
@@ -204,6 +261,7 @@ function OrderSkeleton() {
 }
 
 function OrderInner() {
+  const { lang, t } = useLang();
   const params = useSearchParams();
   const router = useRouter();
   const token = params.get("t") ?? "";
@@ -394,15 +452,15 @@ function OrderInner() {
          transfer section: a customer who tapped Pay and got a gateway error
          saw nothing where they were looking, and an unexplained line under
          a different payment method further down the page. */
-      setPayMsg(j.error?.message ?? "Online payment isn't available right now — please try again in a few minutes, or WhatsApp us.");
+      setPayMsg(j.error?.message ?? t("Bayaran dalam talian tidak tersedia buat masa ini — sila cuba lagi dalam beberapa minit, atau WhatsApp kami.", "Online payment isn't available right now — please try again in a few minutes, or WhatsApp us."));
     } catch {
-      setPayMsg("We couldn't reach the payment page. Check your connection and try again.");
+      setPayMsg(t("Kami tidak dapat membuka halaman bayaran. Semak sambungan internet anda dan cuba lagi.", "We couldn't reach the payment page. Check your connection and try again."));
     }
     setPaying(false);
   };
 
   const upload = async (file: File) => {
-    if (file.size > 5 * 1024 * 1024) { setUploadMsg("File too large — maximum 5 MB."); return; }
+    if (file.size > 5 * 1024 * 1024) { setUploadMsg(t("Fail terlalu besar — maksimum 5 MB.", "File too large — maximum 5 MB.")); return; }
     setUploading(true); setUploadMsg("");
     const r = await fetch(`/api/v1/orders/${encodeURIComponent(token)}/receipt`, {
       method: "POST",
@@ -410,8 +468,8 @@ function OrderInner() {
       body: file,
     });
     setUploading(false);
-    if (r.ok) { setUploadMsg("Receipt received — we will confirm shortly."); void load(); }
-    else setUploadMsg("Upload failed — please try again or WhatsApp us the receipt.");
+    if (r.ok) { setUploadMsg(t("Resit diterima — kami akan sahkan sebentar lagi.", "Receipt received — we will confirm shortly.")); void load(); }
+    else setUploadMsg(t("Muat naik gagal — sila cuba lagi atau WhatsApp resit kepada kami.", "Upload failed — please try again or WhatsApp us the receipt."));
   };
 
   /* v1.54.0 — a change of mind. Cancelling frees the pieces at once, so an
@@ -426,7 +484,7 @@ function OrderInner() {
   const saveAddress = async (e: React.FormEvent<HTMLFormElement>, was: string) => {
     e.preventDefault();
     if (!parts) return;
-    const bad = checkAddress(parts);
+    const bad = checkAddress(parts, lang);
     setAddrErrors(bad); setAddrMsg(null);
     if (Object.keys(bad).length) { focusFirstError(e.currentTarget); return; }
     setBusy(true);
@@ -435,19 +493,19 @@ function OrderInner() {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address_parts: parts, was }),
       });
       const j = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
-      if (r.ok) { setParts(null); setAddrMsg({ ok: true, text: "Address updated." }); }
-      else setAddrMsg({ ok: false, text: j?.error?.message ?? "We couldn't change the address. Please try again." });
+      if (r.ok) { setParts(null); setAddrMsg({ ok: true, text: t("Alamat dikemas kini.", "Address updated.") }); }
+      else setAddrMsg({ ok: false, text: j?.error?.message ?? t("Alamat tidak dapat diubah. Sila cuba lagi.", "We couldn't change the address. Please try again.") });
       await load();   // also after a refusal: it may just have been paid
     } catch {
-      setAddrMsg({ ok: false, text: "Network problem. Please check your connection and try again." });
+      setAddrMsg({ ok: false, text: t("Masalah rangkaian. Sila semak sambungan internet anda dan cuba lagi.", "Network problem. Please check your connection and try again.") });
     }
     setBusy(false);
   };
   const orderAgain = async (items: OrderView["items"]) => {
     const missing = await refillCart(items);
-    if (missing === null) setChangeMsg("We couldn't fill your cart just now. Please press Order again.");
-    else if (missing.length === items.length) setChangeMsg("Sorry, none of these items are available right now.");
-    else if (missing.length > 0) setChangeMsg(`No longer available: ${missing.join(", ")}. The rest is in your cart.`);
+    if (missing === null) setChangeMsg(t("Kami tidak dapat mengisi troli anda sekarang. Sila tekan Pesan semula.", "We couldn't fill your cart just now. Please press Order again."));
+    else if (missing.length === items.length) setChangeMsg(t("Maaf, semua barang ini tiada buat masa ini.", "Sorry, none of these items are available right now."));
+    else if (missing.length > 0) setChangeMsg(t(`Sudah tiada: ${missing.join(", ")}. Yang lain ada dalam troli anda.`, `No longer available: ${missing.join(", ")}. The rest is in your cart.`));
     else router.push("/cart");
   };
   const cancelOrder = async (items: OrderView["items"] | null) => {
@@ -455,12 +513,12 @@ function OrderInner() {
     try {
       const r = await fetch(`/api/v1/orders/${encodeURIComponent(token)}/cancel`, { method: "POST" });
       const j = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
-      if (!r.ok) setChangeMsg(j?.error?.message ?? "We couldn't cancel the order. Please try again.");
+      if (!r.ok) setChangeMsg(j?.error?.message ?? t("Pesanan tidak dapat dibatalkan. Sila cuba lagi.", "We couldn't cancel the order. Please try again."));
       else if (items) await orderAgain(items);
       setAskCancel(false);
       await load();   // also after a refusal: it may just have been paid
     } catch {
-      setChangeMsg("Network problem. Please check your connection and try again.");
+      setChangeMsg(t("Masalah rangkaian. Sila semak sambungan internet anda dan cuba lagi.", "Network problem. Please check your connection and try again."));
     }
     setBusy(false);
   };
@@ -470,8 +528,8 @@ function OrderInner() {
   if (order === "missing") {
     return (
       <main className="px-6 py-16 text-center">
-        <p className="text-sm text-elfia-muted">Order not found — check the link from your checkout, or find it again on the track page.</p>
-        <Link href="/track" className={`${btnClass} mt-4`}>Find my order</Link>
+        <p className="text-sm text-elfia-muted">{t("Pesanan tidak dijumpai — semak pautan yang anda terima semasa membuat pesanan, atau cari semula di halaman jejak pesanan.", "Order not found — check the link from your checkout, or find it again on the track page.")}</p>
+        <Link href="/track" className={`${btnClass} mt-4`}>{t("Cari pesanan saya", "Find my order")}</Link>
       </main>
     );
   }
@@ -496,8 +554,8 @@ function OrderInner() {
     <>
       {payUrl && !paying && !checking && outcome !== "slow" && (
         <div className="mb-2.5 bg-elfia-veil px-3 py-2.5 text-xs leading-relaxed text-elfia-deep">
-          <p className="font-medium">Payment page didn&apos;t open? Open it here. If you have already paid, don&apos;t pay again.</p>
-          <a href={payUrl} className="mt-1 inline-block py-1.5 text-sm font-semibold underline underline-offset-2">Open payment page</a>
+          <p className="font-medium">{t("Halaman bayaran tidak terbuka? Buka di sini. Jika anda sudah membayar, jangan bayar sekali lagi.", "Payment page didn't open? Open it here. If you have already paid, don't pay again.")}</p>
+          <a href={payUrl} className="mt-1 inline-block py-1.5 text-sm font-semibold underline underline-offset-2">{t("Buka halaman bayaran", "Open payment page")}</a>
         </div>
       )}
       {payMsg && (
@@ -505,11 +563,11 @@ function OrderInner() {
       )}
       <button type="button" onClick={() => void payOnline(via)}
         disabled={paying || checking || outcome === "slow"} className={`${btnClass} w-full`}>
-        {checking ? "Confirming your last payment…"
-          : outcome === "slow" ? "Payment already received — confirming"
-          : paying ? "Opening secure payment…"
-          : outcome === "declined" ? `Try again — pay ${fmtRM(order.total_cents)}`
-          : `Pay ${fmtRM(order.total_cents)}`}
+        {checking ? t("Mengesahkan bayaran terakhir anda…", "Confirming your last payment…")
+          : outcome === "slow" ? t("Bayaran sudah diterima — sedang disahkan", "Payment already received — confirming")
+          : paying ? t("Membuka halaman bayaran selamat…", "Opening secure payment…")
+          : outcome === "declined" ? t(`Cuba lagi — bayar ${fmtRM(order.total_cents)}`, `Try again — pay ${fmtRM(order.total_cents)}`)
+          : t(`Bayar ${fmtRM(order.total_cents)}`, `Pay ${fmtRM(order.total_cents)}`)}
       </button>
     </>
   );
@@ -517,9 +575,9 @@ function OrderInner() {
   const cancelled = order.status === "cancelled";
   const awaitingPayment = order.status === "pending_payment" || order.status === "payment_review";
   const waUrl = (text: string) => `https://wa.me/${order.config.whatsapp_digits}?text=${encodeURIComponent(text)}`;
-  const waText = encodeURIComponent(`Hi ELFIA! My order ${order.order_number} — `);
+  const waText = encodeURIComponent(t(`Hai ELFIA! Pesanan saya ${order.order_number} — `, `Hi ELFIA! My order ${order.order_number} — `));
   const pieces = order.items.reduce((n, i) => n + i.qty, 0);
-  const left = timeLeft(order.expires_at);
+  const left = timeLeft(order.expires_at, t);
   const online = ONLINE.filter((m) => order.config.gateway && (m.id === "fpx" || order.config.gateway_methods?.includes(m.id)));
   /* v1.59.0 — the owner: "remove Bank Transfer since there is a QR Payment".
      It stays for an order whose receipt is already in, and as the only way to
@@ -529,24 +587,25 @@ function OrderInner() {
 
   /* What to do now, in one line and one sentence. */
   const [title, lead]: [string, React.ReactNode] =
-    cancelled ? ["This order was cancelled", "You can order the same items again, or WhatsApp us if you did not expect this."]
-    : order.status === "completed" ? ["Delivered", "We hope you love it."]
-    : order.status === "shipped" ? ["Your order is on its way", "Follow the parcel with the tracking number below."]
-    : order.status === "paid" ? ["We're packing your order", "Payment confirmed, thank you. You'll get a tracking number on WhatsApp."]
-    : outcome === "checking" ? ["Confirming your payment", null]
-    : outcome === "slow" ? ["We're verifying your payment", null]
-    : order.status === "payment_review" ? ["We're checking your receipt", "We check by hand, usually within a few hours. There is nothing more to do."]
-    : ["Pay for your order",
+    cancelled ? [t("Pesanan ini telah dibatalkan", "This order was cancelled"), t("Anda boleh pesan barang yang sama semula, atau WhatsApp kami jika anda tidak menjangkakan perkara ini.", "You can order the same items again, or WhatsApp us if you did not expect this.")]
+    : order.status === "completed" ? [t("Diterima", "Delivered"), t("Kami harap anda menyukainya.", "We hope you love it.")]
+    : order.status === "shipped" ? [t("Pesanan anda dalam perjalanan", "Your order is on its way"), t("Ikuti bungkusan anda dengan nombor penjejakan di bawah.", "Follow the parcel with the tracking number below.")]
+    : order.status === "paid" ? [t("Kami sedang membungkus pesanan anda", "We're packing your order"), t("Bayaran disahkan, terima kasih. Anda akan terima nombor penjejakan di WhatsApp.", "Payment confirmed, thank you. You'll get a tracking number on WhatsApp.")]
+    : outcome === "checking" ? [t("Mengesahkan bayaran anda", "Confirming your payment"), null]
+    : outcome === "slow" ? [t("Kami sedang menyemak bayaran anda", "We're verifying your payment"), null]
+    : order.status === "payment_review" ? [t("Kami sedang menyemak resit anda", "We're checking your receipt"), t("Kami semak secara manual, biasanya dalam beberapa jam. Anda tidak perlu buat apa-apa lagi.", "We check by hand, usually within a few hours. There is nothing more to do.")]
+    : [t("Bayar pesanan anda", "Pay for your order"),
       /* The hold is real: the cron cancels the order and puts the stock back,
          so the customer is told plainly. */
-      !order.expires_at ? "Choose how to pay and we start packing."
-        : left ? <>Pay within <span className="font-semibold text-elfia-ink">{left}</span> (by {fmtWhen(order.expires_at)}) to keep your pieces.</>
-        : "This order is past its payment window and may be released at any moment. Pay now, or WhatsApp us and we will hold it."];
+      !order.expires_at ? t("Pilih cara bayaran dan kami mula membungkus.", "Choose how to pay and we start packing.")
+        : left ? t(<>Bayar dalam masa <span className="font-semibold text-elfia-ink">{left}</span> (sebelum {fmtWhen(order.expires_at, lang)}) supaya barang anda terus disimpan.</>,
+          <>Pay within <span className="font-semibold text-elfia-ink">{left}</span> (by {fmtWhen(order.expires_at, lang)}) to keep your pieces.</>)
+        : t("Tempoh bayaran pesanan ini sudah tamat dan pesanan boleh dilepaskan bila-bila masa. Bayar sekarang, atau WhatsApp kami dan kami akan simpankannya.", "This order is past its payment window and may be released at any moment. Pay now, or WhatsApp us and we will hold it.")];
 
   const changeNote = changeMsg && (
     <p role="status" className="mt-3 bg-elfia-veil px-3 py-2.5 text-xs leading-relaxed font-medium text-elfia-deep">
       {changeMsg}{" "}
-      {cancelled && <Link href="/cart" className="underline underline-offset-2">Go to cart</Link>}
+      {cancelled && <Link href="/cart" className="underline underline-offset-2">{t("Pergi ke troli", "Go to cart")}</Link>}
     </p>
   );
 
@@ -561,8 +620,8 @@ function OrderInner() {
         </div>
       ))}
       <div className="flex justify-between py-1 text-sm">
-        <span className="text-elfia-body">Delivery</span>
-        <span className="tabular-nums">{order.shipping_cents === 0 ? "FREE" : fmtRM(order.shipping_cents)}</span>
+        <span className="text-elfia-body">{t("Penghantaran", "Delivery")}</span>
+        <span className="tabular-nums">{order.shipping_cents === 0 ? t("PERCUMA", "FREE") : fmtRM(order.shipping_cents)}</span>
       </div>
     </>
   );
@@ -572,7 +631,7 @@ function OrderInner() {
       <div className="mx-auto w-full max-w-xl lg:max-w-5xl">
         <h1 className="text-2xl font-bold text-elfia-deep sm:text-3xl">{title}</h1>
         {lead && <p className="mt-1.5 text-sm leading-relaxed text-elfia-body">{lead}</p>}
-        <p className="mt-1 text-xs text-elfia-muted">{order.order_number} · placed {fmtWhen(order.created_at)}</p>
+        <p className="mt-1 text-xs text-elfia-muted">{order.order_number} · {t(`dibuat ${fmtWhen(order.created_at, lang)}`, `placed ${fmtWhen(order.created_at, lang)}`)}</p>
         {!cancelled && <Stages status={order.status} />}
 
         <div className={COLUMNS}>
@@ -582,7 +641,7 @@ function OrderInner() {
               <div className={`${cardClass} p-5`}>
               <button type="button" className={`${btnClass} w-full`} disabled={busy}
                 onClick={() => { setBusy(true); setChangeMsg(""); void orderAgain(order.items).finally(() => setBusy(false)); }}>
-                {busy ? "Filling your cart…" : "Order again"}
+                {busy ? t("Mengisi troli anda…", "Filling your cart…") : t("Pesan semula", "Order again")}
               </button>
                 {changeNote}
               </div>
@@ -602,10 +661,10 @@ function OrderInner() {
                   <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-elfia-deep" />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-elfia-ink">Confirming your payment with the bank…</p>
+                  <p className="text-sm font-semibold text-elfia-ink">{t("Mengesahkan bayaran anda dengan bank…", "Confirming your payment with the bank…")}</p>
                   <p className="mt-1 text-xs leading-relaxed text-elfia-body">
-                    This usually takes a few seconds. Keep this page open — it updates by itself.
-                    Please don&apos;t pay again while this is running.
+                    {t("Biasanya mengambil masa beberapa saat. Biarkan halaman ini terbuka — ia dikemas kini sendiri. Sila jangan bayar sekali lagi semasa proses ini berjalan.",
+                      "This usually takes a few seconds. Keep this page open — it updates by itself. Please don't pay again while this is running.")}
                   </p>
                 </div>
               </div>
@@ -618,21 +677,24 @@ function OrderInner() {
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
                 <p className="flex items-center gap-2 text-sm font-semibold text-amber-900">
                   <Icon name="clock" size={16} className="shrink-0" />
-                  Your bank confirmed the payment — we&apos;re still verifying it
+                  {t("Bank anda telah mengesahkan bayaran — kami masih menyemaknya", "Your bank confirmed the payment — we're still verifying it")}
                 </p>
                 <p className="mt-1.5 text-xs leading-relaxed text-amber-900/90">
-                  Payments occasionally take a few minutes to reach us. <span className="font-semibold">Do not pay
+                  {t(<>Kadangkala bayaran mengambil masa beberapa minit untuk sampai kepada kami. <span className="font-semibold">Jangan bayar
+                  sekali lagi</span> — nanti anda dicaj dua kali. Kami sendiri menyemak dengan bank, dan halaman ini dikemas kini
+                  sebaik sahaja bayaran disahkan. Sementara itu, pesanan anda tetap disimpan.</>,
+                  <>Payments occasionally take a few minutes to reach us. <span className="font-semibold">Do not pay
                   again</span> — you would be charged twice. We check with the bank ourselves, and this page updates
-                  the moment it clears. Your order is held in the meantime.
+                  the moment it clears. Your order is held in the meantime.</>)}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" onClick={() => setRecheck((n) => n + 1)} disabled={checking}
                     className="inline-flex h-10 items-center rounded-full bg-white px-4 text-xs font-semibold text-elfia-deep ring-1 ring-amber-300 disabled:opacity-50">
-                    {checking ? "Checking…" : "Check again"}
+                    {checking ? t("Menyemak…", "Checking…") : t("Semak semula", "Check again")}
                   </button>
                   <a className="inline-flex h-10 items-center rounded-full bg-[#25D366] px-4 text-xs font-semibold text-white" rel="noopener"
                     href={`https://wa.me/${order.config.whatsapp_digits}?text=${waText}`}>
-                    Send us the receipt
+                    {t("Hantar resit kepada kami", "Send us the receipt")}
                   </a>
                 </div>
               </div>
@@ -643,18 +705,21 @@ function OrderInner() {
                 and it must say the words "you have not been charged". */}
             {outcome === "declined" && (
               <div className="rounded-2xl border border-elfia-line bg-white p-4">
-                <p className="text-sm font-semibold text-elfia-ink">That payment didn&apos;t go through</p>
+                <p className="text-sm font-semibold text-elfia-ink">{t("Bayaran itu tidak berjaya", "That payment didn't go through")}</p>
                 <p className="mt-1.5 text-xs leading-relaxed text-elfia-body">
-                  <span className="font-semibold text-elfia-ink">You have not been charged.</span> The payment was
-                  cancelled or your bank turned it down — it happens, and nothing is wrong with your order.
-                  {order.expires_at && timeLeft(order.expires_at)
-                    ? <> Your pieces are still held for <span className="font-semibold">{timeLeft(order.expires_at)}</span>.</>
+                  {t(<><span className="font-semibold text-elfia-ink">Anda tidak dicaj.</span> Bayaran itu
+                  dibatalkan atau ditolak oleh bank anda — perkara ini biasa berlaku, dan tiada masalah dengan pesanan anda.</>,
+                  <><span className="font-semibold text-elfia-ink">You have not been charged.</span> The payment was
+                  cancelled or your bank turned it down — it happens, and nothing is wrong with your order.</>)}
+                  {order.expires_at && left
+                    ? t(<> Barang anda masih disimpan selama <span className="font-semibold">{left}</span> lagi.</>,
+                      <> Your pieces are still held for <span className="font-semibold">{left}</span>.</>)
                     : null}
                 </p>
-                <p className="mt-2.5 text-xs font-medium text-elfia-body">Try again below, or choose another way to pay.</p>
+                <p className="mt-2.5 text-xs font-medium text-elfia-body">{t("Cuba lagi di bawah, atau pilih cara bayaran lain.", "Try again below, or choose another way to pay.")}</p>
                 <button type="button" onClick={() => setRecheck((n) => n + 1)} disabled={checking}
                   className="mt-3 text-xs font-semibold text-elfia-deep underline underline-offset-2 disabled:opacity-50">
-                  {checking ? "Checking…" : "I did pay — check again"}
+                  {checking ? t("Menyemak…", "Checking…") : t("Saya sudah bayar — semak semula", "I did pay — check again")}
                 </button>
               </div>
             )}
@@ -667,7 +732,7 @@ function OrderInner() {
                 <details className={`${cardClass} group lg:hidden`}>
                   <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 [&::-webkit-details-marker]:hidden">
                     <span className="flex items-center gap-1.5 text-sm text-elfia-body">
-                      {pieces} {pieces === 1 ? "item" : "items"}
+                      {t(`${pieces} barang`, `${pieces} ${pieces === 1 ? "item" : "items"}`)}
                       <Icon name="chevron" size={14} strokeWidth={2} className="rotate-90 text-elfia-muted transition-transform group-open:-rotate-90" />
                     </span>
                     <span className="text-lg font-bold text-elfia-deep tabular-nums">{fmtRM(order.total_cents)}</span>
@@ -677,11 +742,11 @@ function OrderInner() {
 
                 <section className={`${cardClass} p-5`}>
                   <h2 className="mb-1.5 text-base font-semibold text-elfia-ink">
-                    {outcome === "checking" || outcome === "slow" ? "Only if your payment didn't go through"
-                      : order.status === "payment_review" ? "Send a new receipt, or pay another way" : "How would you like to pay?"}
+                    {outcome === "checking" || outcome === "slow" ? t("Hanya jika bayaran anda tidak berjaya", "Only if your payment didn't go through")
+                      : order.status === "payment_review" ? t("Hantar resit baharu, atau bayar dengan cara lain", "Send a new receipt, or pay another way") : t("Bagaimana anda mahu bayar?", "How would you like to pay?")}
                   </h2>
                   {online.map((m) => (
-                    <MethodRow key={m.id} id={m.id} title={m.title} hint={m.hint} checked={method === m.id} onSelect={() => choose(m.id)}>
+                    <MethodRow key={m.id} id={m.id} title={t(m.title)} hint={m.hint && t(m.hint)} checked={method === m.id} onSelect={() => choose(m.id)}>
                       {m.id === "fpx" && (
                         <>
                   {/* v1.42.0 — the warning that saves the customer two
@@ -694,15 +759,15 @@ function OrderInner() {
                   {browser.inApp && (
                     <div className="mb-3 rounded-xl border border-elfia-rose/40 bg-elfia-veil px-3 py-2.5">
                       <p className="text-xs font-semibold text-elfia-deep">
-                        You are browsing inside {browser.app}
+                        {t(`Anda sedang melayari dalam ${browser.app === "an app" ? "sebuah aplikasi" : browser.app}`, `You are browsing inside ${browser.app}`)}
                       </p>
                       <p className="mt-1 text-xs leading-relaxed text-elfia-body">
-                        Banks block online banking inside app browsers, so the payment page may
-                        say “access denied” however carefully you type. {escapeHatch(browser)}
+                        {t(`Bank menyekat perbankan dalam talian di dalam pelayar aplikasi, jadi halaman bayaran mungkin memaparkan “access denied” walaupun anda menaip dengan betul. ${escapeHatchMs(browser)}`,
+                          `Banks block online banking inside app browsers, so the payment page may say “access denied” however carefully you type. ${escapeHatch(browser)}`)}
                       </p>
                       {online.some((m) => m.id === "duitnow_qr") && (
                         <p className="mt-1.5 text-xs leading-relaxed text-elfia-body">
-                          Or choose DuitNow QR below. It needs no bank login on this page.
+                          {t("Atau pilih DuitNow QR di bawah. Tidak perlu log masuk bank di halaman ini.", "Or choose DuitNow QR below. It needs no bank login on this page.")}
                         </p>
                       )}
                     </div>
@@ -711,15 +776,15 @@ function OrderInner() {
                       )}
                       <Guide steps={m.steps} className={m.phone ? "hidden lg:block" : ""} />
                       {m.phone && <Guide steps={m.phone} className="lg:hidden" />}
-                      {m.note && <p className="mt-2 text-xs leading-relaxed text-elfia-muted">{m.note}</p>}
+                      {m.note && <p className="mt-2 text-xs leading-relaxed text-elfia-muted">{t(m.note)}</p>}
                     </MethodRow>
                   ))}
 
-                  {showTransfer && <MethodRow id="transfer" title="Bank transfer" hint="send a receipt" checked={method === "transfer"} onSelect={() => choose("transfer")}>
+                  {showTransfer && <MethodRow id="transfer" title={t("Pindahan bank", "Bank transfer")} hint={t("hantar resit", "send a receipt")} checked={method === "transfer"} onSelect={() => choose("transfer")}>
                     <Guide steps={[
-                      `Transfer ${fmtRM(order.total_cents)} to the account below.`,
-                      `Use ${order.order_number} as the payment reference.`,
-                      "Upload your receipt. We confirm by hand, usually within a few hours.",
+                      { ms: `Pindahkan ${fmtRM(order.total_cents)} ke akaun di bawah.`, en: `Transfer ${fmtRM(order.total_cents)} to the account below.` },
+                      { ms: `Guna ${order.order_number} sebagai rujukan bayaran.`, en: `Use ${order.order_number} as the payment reference.` },
+                      { ms: "Muat naik resit anda. Kami sahkan secara manual, biasanya dalam beberapa jam.", en: "Upload your receipt. We confirm by hand, usually within a few hours." },
                     ]} />
                 {/* v1.12.3 — the line is read in full, but Copy hands over
                     the ACCOUNT NUMBER alone. Since the bank name was added
@@ -735,16 +800,16 @@ function OrderInner() {
                       void navigator.clipboard?.writeText(toCopy).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
                     }}
                     className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-elfia-deep ring-1 ring-elfia-line">
-                    {copied ? "Copied" : accountDigits(order.config.bank_line) ? "Copy number" : "Copy"}
+                    {copied ? t("Disalin", "Copied") : accountDigits(order.config.bank_line) ? t("Salin nombor", "Copy number") : t("Salin", "Copy")}
                   </button>
                 </div>
                     <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2.5">
                       <label className={`${btnClass} cursor-pointer`}>
-                        {uploading ? "Uploading…" : order.receipt_uploaded ? "Replace receipt" : "Upload receipt"}
+                        {uploading ? t("Memuat naik…", "Uploading…") : order.receipt_uploaded ? t("Ganti resit", "Replace receipt") : t("Muat naik resit", "Upload receipt")}
                         <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only"
                           onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
                       </label>
-                      <a className={textLink} rel="noopener" href={`https://wa.me/${order.config.whatsapp_digits}?text=${waText}`}>Send on WhatsApp</a>
+                      <a className={textLink} rel="noopener" href={`https://wa.me/${order.config.whatsapp_digits}?text=${waText}`}>{t("Hantar melalui WhatsApp", "Send on WhatsApp")}</a>
                     </div>
                     {uploadMsg && <p role="status" className="mt-2.5 text-xs font-medium text-elfia-deep">{uploadMsg}</p>}
                   </MethodRow>}
@@ -754,7 +819,7 @@ function OrderInner() {
                       <div className="mt-1 hidden lg:block">{payNow(chosen.id)}</div>
                       <p className="flex items-center gap-1.5 text-xs text-elfia-muted lg:mt-3 lg:justify-center">
                         <Icon name="shield" size={14} className="shrink-0 text-elfia-rose" />
-                        You pay on Bayarcash&apos;s secure page, then come back here.
+                        {t("Anda bayar di halaman selamat Bayarcash, kemudian kembali ke sini.", "You pay on Bayarcash's secure page, then come back here.")}
                       </p>
                     </>
                   )}
@@ -764,11 +829,11 @@ function OrderInner() {
 
             {(order.status === "shipped" || order.status === "completed") && order.tracking_no && (
               <div className={`${cardClass} p-5`}>
-                <h2 className="text-sm font-semibold text-elfia-ink">Tracking number</h2>
+                <h2 className="text-sm font-semibold text-elfia-ink">{t("Nombor penjejakan", "Tracking number")}</h2>
                 <p className="mt-1.5 font-mono text-lg font-semibold break-all text-elfia-deep">{order.tracking_no}</p>
                 {order.tracking_courier && <p className="text-xs text-elfia-muted">{order.tracking_courier}</p>}
                 {httpsOnly(order.tracking_url) && (
-                  <a href={httpsOnly(order.tracking_url)!} target="_blank" rel="noopener noreferrer" className={`${btnClass} mt-4 w-full`}>Track parcel</a>
+                  <a href={httpsOnly(order.tracking_url)!} target="_blank" rel="noopener noreferrer" className={`${btnClass} mt-4 w-full`}>{t("Jejak bungkusan", "Track parcel")}</a>
                 )}
               </div>
             )}
@@ -776,18 +841,22 @@ function OrderInner() {
             {/* the times repeat /shipping: change them there and here */}
             {order.status === "paid" && (
               <div className={`${cardClass} p-5`}>
-                <h2 className="mb-2 text-sm font-semibold text-elfia-ink">What happens next</h2>
-                <Guide steps={["We pack your order in 1–2 working days.", "You get a tracking number on WhatsApp and on this page.", "The courier usually takes 2–5 working days."]} />
+                <h2 className="mb-2 text-sm font-semibold text-elfia-ink">{t("Langkah seterusnya", "What happens next")}</h2>
+                <Guide steps={[
+                  { ms: "Kami bungkus pesanan anda dalam 1–2 hari bekerja.", en: "We pack your order in 1–2 working days." },
+                  { ms: "Anda terima nombor penjejakan di WhatsApp dan di halaman ini.", en: "You get a tracking number on WhatsApp and on this page." },
+                  { ms: "Kurier biasanya mengambil masa 2–5 hari bekerja.", en: "The courier usually takes 2–5 working days." },
+                ]} />
               </div>
             )}
             {/* v1.65.0 — the order made an account; only the emailed link opens it. */}
             {order.account_new && !cancelled && (
               <div className={`${cardClass} p-5`}>
-                <h2 className="text-sm font-semibold text-elfia-ink">Your ELFIA account is ready</h2>
+                <h2 className="text-sm font-semibold text-elfia-ink">{t("Akaun ELFIA anda sudah sedia", "Your ELFIA account is ready")}</h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-elfia-body">
-                  We made it from your email, and this order is in it. Set a password from the link in your order email, which comes in a minute or two.
+                  {t("Kami daftarkannya dengan emel anda, dan pesanan ini ada di dalamnya. Tetapkan kata laluan melalui pautan dalam emel pesanan anda, yang akan sampai dalam seminit dua.", "We made it from your email, and this order is in it. Set a password from the link in your order email, which comes in a minute or two.")}
                 </p>
-                <Link href="/account#link" className="mt-1 inline-block py-2 text-sm font-semibold text-elfia-deep underline underline-offset-4">No email? Get a new link</Link>
+                <Link href="/account#link" className="mt-1 inline-block py-2 text-sm font-semibold text-elfia-deep underline underline-offset-4">{t("Tidak terima emel? Dapatkan pautan baharu", "No email? Get a new link")}</Link>
               </div>
             )}
             {!awaitingPayment && <History events={order.events ?? []} />}
@@ -796,21 +865,21 @@ function OrderInner() {
           {/* ---- the order itself ---- */}
           <aside className={`${cardClass} min-w-0 divide-y divide-elfia-line px-5`}>
             <div className={`py-5 ${awaitingPayment ? "hidden lg:block" : ""}`}>
-              <h2 className="mb-1.5 text-sm font-semibold text-elfia-ink">Your order</h2>
+              <h2 className="mb-1.5 text-sm font-semibold text-elfia-ink">{t("Pesanan anda", "Your order")}</h2>
               {items}
               <div className="mt-2 flex items-baseline justify-between border-t border-elfia-line pt-3">
-                <span className="text-sm font-semibold text-elfia-ink">Total</span>
+                <span className="text-sm font-semibold text-elfia-ink">{t("Jumlah", "Total")}</span>
                 <span className="text-xl font-bold text-elfia-deep tabular-nums">{fmtRM(order.total_cents)}</span>
               </div>
             </div>
 
             <div className="py-5">
               <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-sm font-semibold text-elfia-ink">Deliver to</h2>
+                <h2 className="text-sm font-semibold text-elfia-ink">{t("Hantar kepada", "Deliver to")}</h2>
                 {awaitingPayment && !parts && (
                   <button type="button" className={`${textLink} -my-3 py-3`}
                     onClick={() => { setAddrMsg(null); setAddrErrors({}); setParts(parseAddress(order.address) ?? EMPTY_ADDRESS); }}>
-                    Change<span className="sr-only"> address</span>
+                    {t(<>Ubah<span className="sr-only"> alamat</span></>, <>Change<span className="sr-only"> address</span></>)}
                   </button>
                 )}
               </div>
@@ -820,11 +889,11 @@ function OrderInner() {
               {awaitingPayment && parts && (
             <form className="mt-4 border-t border-elfia-line pt-4" noValidate onSubmit={(e) => void saveAddress(e, order.address)}>
               <AddressFields value={parts} errors={addrErrors} oldText={parseAddress(order.address) ? null : order.address}
-                onChange={(next) => { setParts(next); if (Object.keys(addrErrors).length) setAddrErrors(checkAddress(next)); }} />
-              <button type="submit" className={`${btnClass} mt-4 w-full`} disabled={busy}>{busy ? "Saving…" : "Save address"}</button>
+                onChange={(next) => { setParts(next); if (Object.keys(addrErrors).length) setAddrErrors(checkAddress(next, lang)); }} />
+              <button type="submit" className={`${btnClass} mt-4 w-full`} disabled={busy}>{busy ? t("Menyimpan…", "Saving…") : t("Simpan alamat", "Save address")}</button>
               <button type="button" className="mt-1 h-11 w-full text-sm font-semibold text-elfia-deep underline underline-offset-2"
                 disabled={busy} onClick={() => { setParts(null); setAddrMsg(null); }}>
-                Keep the current address
+                {t("Kekalkan alamat sekarang", "Keep the current address")}
               </button>
             </form>
               )}
@@ -837,42 +906,44 @@ function OrderInner() {
             <div className="py-5">
               {order.status === "pending_payment" && outcome !== "slow" && !checking && (askCancel ? (
                 <div className="mb-4">
-                  <p className="text-sm font-semibold text-elfia-ink">Cancel or change this order?</p>
+                  <p className="text-sm font-semibold text-elfia-ink">{t("Batal atau ubah pesanan ini?", "Cancel or change this order?")}</p>
                 <p className="mt-1.5 text-xs leading-relaxed text-elfia-body">
-                  Both choices cancel {order.order_number}. If you have already sent us money, keep the order and WhatsApp us the receipt instead.
+                  {t(`Kedua-dua pilihan akan membatalkan ${order.order_number}. Jika anda sudah menghantar wang kepada kami, jangan batalkan pesanan ini, sebaliknya WhatsApp resit kepada kami.`,
+                    `Both choices cancel ${order.order_number}. If you have already sent us money, keep the order and WhatsApp us the receipt instead.`)}
                 </p>
                 <div className="mt-3 space-y-2">
                   <button type="button" className={`${btnClass} w-full`} disabled={busy} onClick={() => void cancelOrder(order.items)}>
-                    {busy ? "Please wait…" : "Cancel and edit in cart"}
+                    {busy ? t("Sila tunggu…", "Please wait…") : t("Batal dan ubah dalam troli", "Cancel and edit in cart")}
                   </button>
                   <button type="button" className={`${btnGhost} w-full`} disabled={busy} onClick={() => void cancelOrder(null)}>
-                    Cancel order
+                    {t("Batalkan pesanan", "Cancel order")}
                   </button>
                   <button type="button" className="h-11 w-full text-sm font-semibold text-elfia-deep underline underline-offset-2"
                     disabled={busy} onClick={() => setAskCancel(false)}>
-                    Keep order
+                    {t("Kekalkan pesanan", "Keep order")}
                   </button>
                 </div>
                 </div>
               ) : (
                 <button type="button" className={`${textLink} -mt-3 block py-3`} onClick={() => { setChangeMsg(""); setAskCancel(true); }}>
-                  Cancel or change order
+                  {t("Batal atau ubah pesanan", "Cancel or change order")}
                 </button>
               ))}
               {!cancelled && changeNote}
               <a className={`${textLink} -my-3 inline-block py-3`} rel="noopener noreferrer" target="_blank"
                 href={waUrl(order.status === "paid" || order.status === "payment_review"
-                  ? `Hi ELFIA! I would like to cancel or change my order ${order.order_number}.`
-                  : `Hi ELFIA! My order ${order.order_number} — `)}>
-                {order.status === "paid" ? "Wrong address or need a change? WhatsApp us"
-                  : order.status === "payment_review" ? "Need to cancel or change? WhatsApp us"
-                  : "Need help? WhatsApp us"}
+                  ? t(`Hai ELFIA! Saya ingin membatalkan atau mengubah pesanan saya ${order.order_number}.`, `Hi ELFIA! I would like to cancel or change my order ${order.order_number}.`)
+                  : t(`Hai ELFIA! Pesanan saya ${order.order_number} — `, `Hi ELFIA! My order ${order.order_number} — `))}>
+                {order.status === "paid" ? t("Salah alamat atau perlu ubah? WhatsApp kami", "Wrong address or need a change? WhatsApp us")
+                  : order.status === "payment_review" ? t("Perlu batal atau ubah? WhatsApp kami", "Need to cancel or change? WhatsApp us")
+                  : t("Perlukan bantuan? WhatsApp kami", "Need help? WhatsApp us")}
               </a>
             </div>
           </aside>
         </div>
 
-        <p className="mt-5 text-center text-xs text-elfia-muted">Keep your order number, {order.order_number}. With your phone number, it opens this page again under Track order.</p>
+        <p className="mt-5 text-center text-xs text-elfia-muted">{t(`Simpan nombor pesanan anda, ${order.order_number}. Dengan nombor telefon anda, ia membuka semula halaman ini di Jejak pesanan.`,
+          `Keep your order number, ${order.order_number}. With your phone number, it opens this page again under Track order.`)}</p>
       </div>
 
       {/* Phone: Pay stays in reach. Not drawn for a bank transfer, whose button

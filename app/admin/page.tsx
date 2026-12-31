@@ -398,7 +398,7 @@ export default function Admin() {
                     </div>
                     {/* Malaysian time — the Worker stores UTC, and an eight-hour lie about
                         when an order arrived is worth avoiding. */}
-                    <p className="mt-1 text-xs text-stone-500">{fmtWhen(o.created_at)} · {o.phone}</p>
+                    <p className="mt-1 text-xs text-stone-500">{fmtWhen(o.created_at, "en")} · {o.phone}</p>
                     {/* v1.49.0 — a payment that needs a refund decision must be seen
                         without opening the order. */}
                     {o.admin_notes && (
@@ -644,8 +644,8 @@ export default function Admin() {
                         {w.name} <span className="font-normal text-stone-500">wants</span> {w.product_name ?? `#${w.product_id}`}
                       </p>
                       <p className="text-xs text-stone-500">
-                        {w.sku ? `${w.sku} · ` : ""}{w.phone} · asked {fmtWhen(w.created_at)}
-                        {w.notified_at && <span className="ml-1 text-green-700">· told {fmtWhen(w.notified_at)}</span>}
+                        {w.sku ? `${w.sku} · ` : ""}{w.phone} · asked {fmtWhen(w.created_at, "en")}
+                        {w.notified_at && <span className="ml-1 text-green-700">· told {fmtWhen(w.notified_at, "en")}</span>}
                       </p>
                     </div>
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${back ? "bg-green-100 text-green-900" : "bg-amber-100 text-amber-900"}`}>

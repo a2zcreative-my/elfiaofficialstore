@@ -32,20 +32,23 @@ import {
   btnClass, btnGhost, clearDraft, fmtRM, fmtWhen, inputClass, labelClass, waLink,
   type Account, type AccountOrder, type StoreConfig,
 } from "@/lib/config";
+import type { Bi } from "@/lib/lang";
 
+import { useLang } from "./../lang";
 import { Icon, IconTile, Skel, SkelRows, StatusPill, useWishlist, type IconName } from "./../ui";
 
 /** The four states the CEO's layout puts on the dashboard, mapped onto the
     order statuses this shop really has. Everything else (cancelled) lives
     under All, never hidden. */
-const BUCKETS: { key: string; label: string; icon: IconName; match: (s: string) => boolean }[] = [
-  { key: "to_pay", label: "To Pay", icon: "receipt", match: (s) => s === "pending_payment" || s === "payment_review" },
-  { key: "to_ship", label: "To Ship", icon: "box", match: (s) => s === "paid" },
-  { key: "to_receive", label: "To Receive", icon: "truck", match: (s) => s === "shipped" },
-  { key: "completed", label: "Completed", icon: "check", match: (s) => s === "completed" },
+const BUCKETS: { key: string; label: Bi; icon: IconName; match: (s: string) => boolean }[] = [
+  { key: "to_pay", label: { ms: "Untuk Dibayar", en: "To Pay" }, icon: "receipt", match: (s) => s === "pending_payment" || s === "payment_review" },
+  { key: "to_ship", label: { ms: "Untuk Dihantar", en: "To Ship" }, icon: "box", match: (s) => s === "paid" },
+  { key: "to_receive", label: { ms: "Untuk Diterima", en: "To Receive" }, icon: "truck", match: (s) => s === "shipped" },
+  { key: "completed", label: { ms: "Selesai", en: "Completed" }, icon: "check", match: (s) => s === "completed" },
 ];
 
 export default function AccountPage() {
+  const { lang, t } = useLang();
   const [me, setMe] = useState<Account | null | "loading">("loading");
   const [orders, setOrders] = useState<AccountOrder[]>([]);
   /* v1.44.0 — "No orders yet" must never show while the orders are still on
@@ -63,11 +66,11 @@ export default function AccountPage() {
   const showAddress = (text: string | null) => { setParts(parseAddress(text) ?? EMPTY_ADDRESS); setAddrErrors({}); };
   const changeAddress = (next: AddressParts) => {
     setParts(next); setSaved("");
-    if (Object.keys(addrErrors).length) setAddrErrors(addressBlank(next) ? {} : checkAddress(next));
+    if (Object.keys(addrErrors).length) setAddrErrors(addressBlank(next) ? {} : checkAddress(next, lang));
   };
   /* Blank is allowed here; half an address is not. */
   const addressBad = (form: HTMLElement): boolean => {
-    const bad = addressBlank(parts) ? {} : checkAddress(parts);
+    const bad = addressBlank(parts) ? {} : checkAddress(parts, lang);
     setAddrErrors(bad);
     if (Object.keys(bad).length === 0) return false;
     focusFirstError(form);
@@ -117,8 +120,8 @@ export default function AccountPage() {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: form.email }),
       });
       if (r.ok) setLinkSent(true);
-      else setError(((await r.json()) as { error?: { message?: string } }).error?.message ?? "Something went wrong.");
-    } catch { setError("Network problem — please try again."); }
+      else setError(((await r.json()) as { error?: { message?: string } }).error?.message ?? t("Ada masalah. Sila cuba lagi.", "Something went wrong."));
+    } catch { setError(t("Masalah rangkaian. Sila cuba lagi.", "Network problem — please try again.")); }
     setBusy(false);
   };
 
@@ -133,12 +136,12 @@ export default function AccountPage() {
         body: JSON.stringify(link ? { token: link, password: form.password } : mode === "signup" ? { ...form, ...(addressBlank(parts) ? {} : { address: formatAddress(parts), address_parts: parts }), marketing } : { email: form.email, password: form.password }),
       });
       const j = (await r.json()) as { customer?: Account; error?: { message?: string } };
-      if (!r.ok || !j.customer) { setError(j.error?.message ?? "Something went wrong."); setBusy(false); return; }
+      if (!r.ok || !j.customer) { setError(j.error?.message ?? t("Ada masalah. Sila cuba lagi.", "Something went wrong.")); setBusy(false); return; }
       setMe(j.customer); showAddress(j.customer.address);
       setForm({ name: "", email: "", password: "", phone: "", website: "" });
       go("signin"); setShowPassword(false); setAddAddress(false);
       void loadOrders();
-    } catch { setError("Network problem — please try again."); }
+    } catch { setError(t("Masalah rangkaian. Sila cuba lagi.", "Network problem — please try again.")); }
     setBusy(false);
   };
 
@@ -156,7 +159,7 @@ export default function AccountPage() {
     });
     if (r.ok) {
       const { customer } = (await r.json()) as { customer: Account };
-      setMe(customer); showAddress(customer.address); setSaved("Saved.");
+      setMe(customer); showAddress(customer.address); setSaved(t("Disimpan.", "Saved."));
     }
     setBusy(false);
   };
@@ -180,8 +183,8 @@ export default function AccountPage() {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(claim),
     });
     const j = (await r.json()) as { ok?: boolean; order_number?: string; error?: { message?: string } };
-    if (r.ok && j.ok) { setClaimMsg(`${j.order_number} added to your account.`); setClaim({ order_number: "", phone: "" }); void loadOrders(); }
-    else setClaimMsg(j.error?.message ?? "Could not add that order.");
+    if (r.ok && j.ok) { setClaimMsg(t(`${j.order_number} ditambah ke akaun anda.`, `${j.order_number} added to your account.`)); setClaim({ order_number: "", phone: "" }); void loadOrders(); }
+    else setClaimMsg(j.error?.message ?? t("Pesanan itu tidak dapat ditambah.", "Could not add that order."));
   };
 
   const signOut = async () => {
@@ -241,15 +244,15 @@ export default function AccountPage() {
 
   const passwordBox = (isNew: boolean) => (
     <div>
-      <label htmlFor="password" className={labelClass}>{link ? "New password" : "Password"}{isNew ? " (at least 8 characters)" : ""}</label>
+      <label htmlFor="password" className={labelClass}>{link ? t("Kata laluan baharu", "New password") : t("Kata laluan", "Password")}{isNew ? t(" (sekurang-kurangnya 8 aksara)", " (at least 8 characters)") : ""}</label>
       <div className="relative">
         <input id="password" type={showPassword ? "text" : "password"} className={`${inputClass} pr-16`} value={form.password}
           required minLength={isNew ? 8 : 1} maxLength={200} autoCapitalize="none" autoCorrect="off" spellCheck={false}
           autoComplete={isNew ? "new-password" : "current-password"}
           onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
-        <button type="button" onClick={() => setShowPassword((v) => !v)} aria-pressed={showPassword} aria-label="Show password"
+        <button type="button" onClick={() => setShowPassword((v) => !v)} aria-pressed={showPassword} aria-label={t("Papar kata laluan", "Show password")}
           className="absolute inset-y-0 right-0 px-4 text-xs font-semibold text-elfia-deep">
-          {showPassword ? "Hide" : "Show"}
+          {showPassword ? t("Sorok", "Hide") : t("Papar", "Show")}
         </button>
       </div>
     </div>
@@ -262,32 +265,33 @@ export default function AccountPage() {
       <main className="px-5 py-10 sm:px-6 sm:py-16">
         <div className="mx-auto w-full max-w-sm">
           <h1 className="text-center text-3xl font-bold text-elfia-ink">
-            {link ? "Set your password" : linkSent ? "Check your email" : "Get a password link"}
+            {link ? t("Tetapkan kata laluan anda", "Set your password") : linkSent ? t("Semak emel anda", "Check your email") : t("Dapatkan pautan kata laluan", "Get a password link")}
           </h1>
           <p role={linkSent ? "status" : undefined} className="mt-2 text-center text-sm text-elfia-body">
-            {link ? "Then your orders and address are here whenever you sign in."
-              : linkSent ? <>If <span className="font-semibold break-words text-elfia-ink">{form.email}</span> has an ELFIA account, a link to set the password is on its way. Look in spam too.</>
-              : "Forgot it, or ordered with your email and never set one? We will email you a link."}
+            {link ? t("Selepas itu, pesanan dan alamat anda ada di sini setiap kali anda log masuk.", "Then your orders and address are here whenever you sign in.")
+              : linkSent ? t(<>Jika <span className="font-semibold break-words text-elfia-ink">{form.email}</span> mempunyai akaun ELFIA, pautan untuk menetapkan kata laluan sedang dihantar. Semak folder spam juga.</>,
+                <>If <span className="font-semibold break-words text-elfia-ink">{form.email}</span> has an ELFIA account, a link to set the password is on its way. Look in spam too.</>)
+              : t("Lupa kata laluan, atau pernah buat pesanan dengan emel anda tetapi belum menetapkannya? Kami akan emelkan pautan kepada anda.", "Forgot it, or ordered with your email and never set one? We will email you a link.")}
           </p>
           {!linkSent && (
             <form onSubmit={link ? submit : askForLink} className="mt-8 space-y-4">
               {link ? passwordBox(true) : (
                 <label className="block">
-                  <span className={labelClass}>Email</span>
+                  <span className={labelClass}>{t("Emel", "Email")}</span>
                   <input type="email" className={inputClass} value={form.email} required maxLength={200} autoComplete="email"
                     onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
                 </label>
               )}
               {error && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}
               <button type="submit" className={`${btnClass} w-full`} disabled={busy}>
-                {busy ? "Please wait…" : link ? "Save and sign in" : "Email me a link"}
+                {busy ? t("Sila tunggu…", "Please wait…") : link ? t("Simpan dan log masuk", "Save and sign in") : t("Emelkan pautan", "Email me a link")}
               </button>
             </form>
           )}
           <p className="mt-6 text-center text-sm text-elfia-body">
             {link && error
-              ? <button type="button" onClick={() => { setMe(null); go("link"); }} className={quiet}>Get a new link</button>
-              : <button type="button" onClick={() => go("signin")} className={quiet}>{link && me ? "Keep my current password" : "Back to sign in"}</button>}
+              ? <button type="button" onClick={() => { setMe(null); go("link"); }} className={quiet}>{t("Dapatkan pautan baharu", "Get a new link")}</button>
+              : <button type="button" onClick={() => go("signin")} className={quiet}>{link && me ? t("Kekalkan kata laluan sekarang", "Keep my current password") : t("Kembali ke log masuk", "Back to sign in")}</button>}
           </p>
         </div>
       </main>
@@ -303,10 +307,10 @@ export default function AccountPage() {
             are already in the menu. */}
         <div className="mx-auto w-full max-w-sm">
           <h1 className="text-center text-3xl font-bold text-elfia-ink">
-            {mode === "signin" ? "Welcome back" : "Create an account"}
+            {mode === "signin" ? t("Selamat kembali", "Welcome back") : t("Daftar akaun", "Create an account")}
           </h1>
           <p className="mt-2 text-center text-sm text-elfia-body">
-            {mode === "signin" ? "Sign in to see your orders and check out faster." : "Keep your orders and address in one place."}
+            {mode === "signin" ? t("Log masuk untuk lihat pesanan anda dan buat pesanan dengan lebih cepat.", "Sign in to see your orders and check out faster.") : t("Simpan pesanan dan alamat anda di satu tempat.", "Keep your orders and address in one place.")}
           </p>
 
           <form onSubmit={submit} className="mt-8 space-y-4">
@@ -314,13 +318,13 @@ export default function AccountPage() {
               className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
             {mode === "signup" && (
               <label className="block">
-                <span className={labelClass}>Your name</span>
+                <span className={labelClass}>{t("Nama anda", "Your name")}</span>
                 <input className={inputClass} value={form.name} required maxLength={120} autoComplete="name"
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
               </label>
             )}
             <label className="block">
-              <span className={labelClass}>Email</span>
+              <span className={labelClass}>{t("Emel", "Email")}</span>
               <input type="email" className={inputClass} value={form.email} required maxLength={200} autoComplete="email"
                 onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
             </label>
@@ -328,7 +332,7 @@ export default function AccountPage() {
             {mode === "signup" && (
               <>
                 <label className="block">
-                  <span className={labelClass}>Phone / WhatsApp (optional)</span>
+                  <span className={labelClass}>{t("Telefon / WhatsApp (pilihan)", "Phone / WhatsApp (optional)")}</span>
                   <input className={inputClass} value={form.phone} maxLength={40} inputMode="tel" autoComplete="tel"
                     onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
                 </label>
@@ -337,38 +341,38 @@ export default function AccountPage() {
                   ? <AddressFields value={parts} onChange={changeAddress} errors={addrErrors} optional />
                   : (
                     <button type="button" onClick={() => setAddAddress(true)} className="py-1 text-sm font-semibold text-elfia-deep underline underline-offset-4">
-                      Add delivery address (optional)
+                      {t("Tambah alamat penghantaran (pilihan)", "Add delivery address (optional)")}
                     </button>
                   )}
                 <label className="flex items-start gap-2.5">
                   <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)}
                     className="mt-0.5 h-4 w-4 shrink-0 rounded border-elfia-line accent-elfia-deep" />
                   <span className="text-xs leading-relaxed text-elfia-body">
-                    I agree to receive news and promotions from ELFIA by WhatsApp or email.
-                    Optional — withdraw anytime in your account. <span className="text-elfia-muted">/ Saya bersetuju menerima berita dan promosi daripada ELFIA. Pilihan — boleh ditarik balik bila-bila masa.</span>
+                    {t("Saya bersetuju menerima berita dan promosi daripada ELFIA melalui WhatsApp atau emel. Pilihan — boleh ditarik balik bila-bila masa dalam akaun anda.",
+                      "I agree to receive news and promotions from ELFIA by WhatsApp or email. Optional — withdraw anytime in your account.")}
                   </span>
                 </label>
               </>
             )}
             {error && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}
             <button type="submit" className={`${btnClass} w-full`} disabled={busy}>
-              {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+              {busy ? t("Sila tunggu…", "Please wait…") : mode === "signin" ? t("Log masuk", "Sign in") : t("Daftar akaun", "Create account")}
             </button>
           </form>
 
           <p className="mt-5 text-center text-sm">
-            <button type="button" onClick={() => go("link")} className={quiet}>Forgot your password, or never set one?</button>
+            <button type="button" onClick={() => go("link")} className={quiet}>{t("Lupa kata laluan, atau belum pernah menetapkannya?", "Forgot your password, or never set one?")}</button>
           </p>
           <p className="mt-3 text-center text-sm text-elfia-body">
-            {mode === "signin" ? "New to ELFIA?" : "Already have an account?"}{" "}
+            {mode === "signin" ? t("Baru di ELFIA?", "New to ELFIA?") : t("Sudah ada akaun?", "Already have an account?")}{" "}
             <button type="button" onClick={() => go(mode === "signin" ? "signup" : "signin")}
               className={quiet}>
-              {mode === "signin" ? "Create an account" : "Sign in"}
+              {mode === "signin" ? t("Daftar akaun", "Create an account") : t("Log masuk", "Sign in")}
             </button>
           </p>
           <p className="mt-6 border-t border-elfia-line pt-6 text-center text-xs text-elfia-muted">
-            No need to sign up first. Order with your email and we make your account.{" "}
-            <Link href="/track" className="font-semibold text-elfia-deep underline underline-offset-4">Track an order</Link>
+            {t("Tidak perlu daftar dahulu. Buat pesanan dengan emel anda dan kami daftarkan akaun untuk anda.", "No need to sign up first. Order with your email and we make your account.")}{" "}
+            <Link href="/track" className="font-semibold text-elfia-deep underline underline-offset-4">{t("Jejak pesanan", "Track an order")}</Link>
           </p>
         </div>
       </main>
@@ -397,17 +401,17 @@ export default function AccountPage() {
           </div>
           <button type="button" onClick={() => void signOut()}
             className="shrink-0 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-elfia-deep ring-1 ring-elfia-line">
-            Sign out
+            {t("Log keluar", "Sign out")}
           </button>
         </div>
 
         {/* my orders */}
         <section className="mt-5">
           <div className="mb-3 flex items-end justify-between">
-            <h2 className="text-[15px] font-bold text-elfia-ink">My orders</h2>
+            <h2 className="text-[15px] font-bold text-elfia-ink">{t("Pesanan saya", "My orders")}</h2>
             {bucket && (
               <button type="button" onClick={() => setBucket(null)} className="text-xs font-semibold text-elfia-deep">
-                Show all ({orders.length})
+                {t("Lihat semua", "Show all")} ({orders.length})
               </button>
             )}
           </div>
@@ -427,7 +431,7 @@ export default function AccountPage() {
                       </span>
                     )}
                   </span>
-                  <span className="text-[10.5px] leading-tight font-medium text-elfia-ink">{b.label}</span>
+                  <span className="text-center text-[10.5px] leading-tight font-medium text-elfia-ink">{t(b.label)}</span>
                 </button>
               );
             })}
@@ -439,12 +443,12 @@ export default function AccountPage() {
             <SkelRows rows={3} className="mt-3" />
           ) : orders.length === 0 ? (
             <div className="mt-3 rounded-2xl border border-elfia-line bg-white px-5 py-8 text-center">
-              <p className="text-sm text-elfia-muted">No orders on this account yet.</p>
-              <Link href="/shop" className={`${btnClass} mt-4`}>Browse the shop</Link>
+              <p className="text-sm text-elfia-muted">{t("Belum ada pesanan dalam akaun ini.", "No orders on this account yet.")}</p>
+              <Link href="/shop" className={`${btnClass} mt-4`}>{t("Lihat kedai", "Browse the shop")}</Link>
             </div>
           ) : shownOrders.length === 0 ? (
             <p className="mt-3 rounded-2xl border border-elfia-line bg-white px-5 py-6 text-center text-sm text-elfia-muted">
-              Nothing in {bucketLabel}.
+              {bucketLabel && t(`Tiada pesanan dalam ${bucketLabel.ms}.`, `Nothing in ${bucketLabel.en}.`)}
             </p>
           ) : (
             <div className="mt-3 space-y-2">
@@ -455,8 +459,8 @@ export default function AccountPage() {
                   <span className="text-sm font-bold tabular-nums">{fmtRM(o.total_cents)}</span>
                   <span className="ml-auto"><StatusPill status={o.status} /></span>
                   <span className="w-full text-xs text-elfia-muted">
-                    {fmtWhen(o.created_at)}
-                    {o.tracking_no && <> · tracking <span className="font-mono">{o.tracking_no}</span></>}
+                    {fmtWhen(o.created_at, lang)}
+                    {o.tracking_no && <> · {t("penjejakan", "tracking")} <span className="font-mono">{o.tracking_no}</span></>}
                   </span>
                 </Link>
               ))}
@@ -468,10 +472,10 @@ export default function AccountPage() {
         <Link href="/shop?c=featured"
           className="mt-5 flex items-center gap-4 overflow-hidden rounded-3xl bg-elfia-veil ring-1 ring-elfia-line">
           <span className="min-w-0 flex-1 p-5">
-            <span className="block text-[11px] font-semibold tracking-[0.2em] text-elfia-deep/70 uppercase">New collection</span>
+            <span className="block text-[11px] font-semibold tracking-[0.2em] text-elfia-deep/70 uppercase">{t("Koleksi baharu", "New collection")}</span>
             <span className="mt-1 block text-lg font-bold text-elfia-ink">ELFIA Exclusive</span>
             <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-elfia-deep">
-              Shop now <Icon name="chevron" size={13} strokeWidth={2.2} />
+              {t("Beli sekarang", "Shop now")} <Icon name="chevron" size={13} strokeWidth={2.2} />
             </span>
           </span>
           <span className="h-28 w-24 shrink-0">
@@ -482,18 +486,18 @@ export default function AccountPage() {
 
         {/* quick access */}
         <section className="mt-6">
-          <h2 className="mb-3 text-[15px] font-bold text-elfia-ink">Quick access</h2>
+          <h2 className="mb-3 text-[15px] font-bold text-elfia-ink">{t("Akses pantas", "Quick access")}</h2>
           <div className="grid grid-cols-4 gap-2 sm:gap-3">
-            <IconTile icon="heart" label="Wishlist" href="/wishlist" badge={wishes.length} />
-            <IconTile icon="clock-history" label="Track order" href="/track" />
-            <IconTile icon="pin" label="Address" href="#details" />
-            <IconTile icon="receipt" label="Policies" href="/policies" />
+            <IconTile icon="heart" label={t("Kegemaran", "Wishlist")} href="/wishlist" badge={wishes.length} />
+            <IconTile icon="clock-history" label={t("Jejak pesanan", "Track order")} href="/track" />
+            <IconTile icon="pin" label={t("Alamat", "Address")} href="#details" />
+            <IconTile icon="receipt" label={t("Polisi", "Policies")} href="/policies" />
           </div>
         </section>
 
         {/* member benefits — every line here is a thing the shop really does */}
         <section className="mt-6">
-          <h2 className="mb-3 text-[15px] font-bold text-elfia-ink">Member benefits</h2>
+          <h2 className="mb-3 text-[15px] font-bold text-elfia-ink">{t("Kelebihan ahli", "Member benefits")}</h2>
           <div className="space-y-2.5">
             {freeAbove && (
               <div className="flex items-start gap-3 rounded-2xl border border-elfia-line bg-white p-4">
@@ -501,8 +505,8 @@ export default function AccountPage() {
                   <Icon name="ticket" size={18} />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-elfia-ink">Free delivery above {freeAbove}</p>
-                  <p className="mt-0.5 text-xs text-elfia-muted">Applied automatically at checkout — no code to remember.</p>
+                  <p className="text-sm font-semibold text-elfia-ink">{t(`Penghantaran percuma untuk pesanan melebihi ${freeAbove}`, `Free delivery above ${freeAbove}`)}</p>
+                  <p className="mt-0.5 text-xs text-elfia-muted">{t("Diberi secara automatik semasa membuat pesanan — tiada kod untuk diingat.", "Applied automatically at checkout — no code to remember.")}</p>
                 </div>
               </div>
             )}
@@ -511,9 +515,9 @@ export default function AccountPage() {
                 <Icon name="bell" size={18} />
               </span>
               <div>
-                <p className="text-sm font-semibold text-elfia-ink">Restock alerts</p>
+                <p className="text-sm font-semibold text-elfia-ink">{t("Makluman stok semula", "Restock alerts")}</p>
                 <p className="mt-0.5 text-xs text-elfia-muted">
-                  Sold out shade? Join its list on the product page and we WhatsApp you first when it returns.
+                  {t("Warna sudah habis dijual? Sertai senarainya di halaman produk dan kami WhatsApp anda dahulu apabila ia ada semula.", "Sold out shade? Join its list on the product page and we WhatsApp you first when it returns.")}
                 </p>
               </div>
             </div>
@@ -522,20 +526,20 @@ export default function AccountPage() {
                 <Icon name="gift" size={18} />
               </span>
               <div>
-                <p className="text-sm font-semibold text-elfia-ink">Everything in one place</p>
+                <p className="text-sm font-semibold text-elfia-ink">{t("Semuanya di satu tempat", "Everything in one place")}</p>
                 <p className="mt-0.5 text-xs text-elfia-muted">
-                  Your address fills in your next checkout, and every order stays here on any device.
+                  {t("Alamat anda diisi terus dalam pesanan seterusnya, dan setiap pesanan ada di sini pada mana-mana peranti.", "Your address fills in your next checkout, and every order stays here on any device.")}
                 </p>
               </div>
             </div>
             {showWa && (
-              <a href={waLink(digits, "Hi ELFIA! I have a question — ")} target="_blank" rel="noopener noreferrer"
+              <a href={waLink(digits, t("Hai ELFIA! Saya ada soalan — ", "Hi ELFIA! I have a question — "))} target="_blank" rel="noopener noreferrer"
                 className="flex items-center justify-between gap-3 rounded-2xl border border-elfia-line bg-white p-4">
                 <span className="flex items-center gap-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-elfia-veil text-elfia-deep">
                     <Icon name="spark" size={18} />
                   </span>
-                  <span className="text-sm font-semibold text-elfia-ink">Talk to us on WhatsApp</span>
+                  <span className="text-sm font-semibold text-elfia-ink">{t("Tanya kami di WhatsApp", "Talk to us on WhatsApp")}</span>
                 </span>
                 <Icon name="chevron" size={16} className="text-elfia-muted" />
               </a>
@@ -547,30 +551,30 @@ export default function AccountPage() {
             it: order number plus the phone that placed it. Never claimed
             automatically — that would hand one customer another's history. */}
         <form onSubmit={claimOrder} className="mt-6 rounded-2xl border border-elfia-line bg-white p-5">
-          <p className="text-sm font-semibold text-elfia-ink">Add an earlier order</p>
-          <p className="mt-0.5 text-xs text-elfia-muted">Ordered before you signed up? Add it with its order number and the phone you used.</p>
+          <p className="text-sm font-semibold text-elfia-ink">{t("Tambah pesanan terdahulu", "Add an earlier order")}</p>
+          <p className="mt-0.5 text-xs text-elfia-muted">{t("Pernah buat pesanan sebelum mendaftar? Tambahkannya dengan nombor pesanan dan nombor telefon yang anda guna.", "Ordered before you signed up? Add it with its order number and the phone you used.")}</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <input className={`${inputClass} font-mono uppercase`} placeholder="ELF-200826-6" maxLength={40} required
               value={claim.order_number} onChange={(e) => setClaim((c) => ({ ...c, order_number: e.target.value }))} />
             <input className={inputClass} placeholder="012 345 6789" maxLength={40} inputMode="tel" required
               value={claim.phone} onChange={(e) => setClaim((c) => ({ ...c, phone: e.target.value }))} />
           </div>
-          <button type="submit" className={`${btnGhost} mt-3`}>Add order</button>
+          <button type="submit" className={`${btnGhost} mt-3`}>{t("Tambah pesanan", "Add order")}</button>
           {claimMsg && <p className="mt-2 text-xs font-medium text-elfia-body">{claimMsg}</p>}
         </form>
 
         {/* details */}
         <section id="details" className="mt-8 scroll-mt-24">
-          <h2 className="text-[15px] font-bold text-elfia-ink">Your details</h2>
-          <p className="mt-0.5 text-xs text-elfia-muted">These fill in your next checkout automatically.</p>
+          <h2 className="text-[15px] font-bold text-elfia-ink">{t("Maklumat anda", "Your details")}</h2>
+          <p className="mt-0.5 text-xs text-elfia-muted">{t("Maklumat ini diisi secara automatik dalam pesanan seterusnya.", "These fill in your next checkout automatically.")}</p>
           <form onSubmit={saveProfile} className="mt-3 rounded-2xl border border-elfia-line bg-white p-5">
             <label className="block">
-              <span className={labelClass}>Name</span>
+              <span className={labelClass}>{t("Nama", "Name")}</span>
               <input className={inputClass} value={me.name} maxLength={120}
                 onChange={(e) => setMe({ ...me, name: e.target.value })} />
             </label>
             <label className="mt-4 block">
-              <span className={labelClass}>Phone / WhatsApp</span>
+              <span className={labelClass}>{t("Telefon / WhatsApp", "Phone / WhatsApp")}</span>
               <input className={inputClass} value={me.phone ?? ""} maxLength={40} inputMode="tel"
                 onChange={(e) => setMe({ ...me, phone: e.target.value })} />
             </label>
@@ -579,7 +583,7 @@ export default function AccountPage() {
                 oldText={me.address && !parseAddress(me.address) ? me.address : null} />
             </div>
             <div className="mt-4 flex items-center gap-3">
-              <button type="submit" className={btnClass} disabled={busy}>{busy ? "Saving…" : "Save details"}</button>
+              <button type="submit" className={btnClass} disabled={busy}>{busy ? t("Menyimpan…", "Saving…") : t("Simpan maklumat", "Save details")}</button>
               {saved && <span className="text-xs font-medium text-emerald-700">{saved}</span>}
             </div>
           </form>
@@ -591,9 +595,9 @@ export default function AccountPage() {
             <input type="checkbox" checked={Boolean(me.marketing)} onChange={(e) => void toggleMarketing(e.target.checked)}
               className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-elfia-deep" />
             <span className="text-xs leading-relaxed text-elfia-body">
-              <span className="block text-sm font-semibold text-elfia-ink">News &amp; promotions</span>
-              Receive ELFIA news and offers by WhatsApp or email. Untick to stop —
-              it takes effect immediately. <span className="text-elfia-muted">/ Terima berita dan tawaran ELFIA. Nyahtanda untuk berhenti — berkuat kuasa serta-merta.</span>
+              <span className="block text-sm font-semibold text-elfia-ink">{t("Berita & promosi", "News & promotions")}</span>
+              {t("Terima berita dan tawaran ELFIA. Nyahtanda untuk berhenti — berkuat kuasa serta-merta.",
+                "Receive ELFIA news and offers by WhatsApp or email. Untick to stop — it takes effect immediately.")}
             </span>
           </label>
         </div>

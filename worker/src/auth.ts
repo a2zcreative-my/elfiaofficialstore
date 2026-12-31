@@ -301,6 +301,9 @@ export async function sweepAuth(env: Env): Promise<void> {
   await env.DB.prepare(`DELETE FROM rate_limits WHERE window_start <= datetime('now', '-1 day')`).run().catch(() => null);
   await env.DB.prepare(`DELETE FROM sync_state WHERE key LIKE 'password_link:%' AND CAST(value AS INTEGER) <= ?1`)
     .bind(Date.now()).run().catch(() => null);
+  /* v1.66.0 — which orders were placed in English. Long done emailing by then. */
+  await env.DB.prepare(`DELETE FROM sync_state WHERE key LIKE 'order_en:%' AND CAST(value AS INTEGER) <= ?1`)
+    .bind(Date.now() - 90 * 24 * 3600_000).run().catch(() => null);
 }
 
 export const normalisePhone = (v: string | null | undefined): string => (v ?? "").replace(/\D/g, "");

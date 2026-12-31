@@ -17,11 +17,13 @@ import {
 import { fabricOf } from "@/lib/fabric";
 
 import { useStoreConfig } from "./../chrome";
+import { useLang } from "./../lang";
 import { BuyingFacts, CardSkeleton, FlashPill, Icon, ProductCard, SectionHeader, Skel, SkelText, Spotlight, WishHeart, useDataRefresh } from "./../ui";
 
 /** The share row: the phone's own share sheet where there is one, a
     WhatsApp hand-off and a copy button everywhere else. */
 function ShareProduct({ product }: { product: Product }) {
+  const { t } = useLang();
   const [copied, setCopied] = useState(false);
   /* v1.24.0 — the PUBLIC address (a wrangler route hands /share/* to the
      engine): the link a customer copies or shares carries no /api/ in it,
@@ -32,7 +34,7 @@ function ShareProduct({ product }: { product: Product }) {
 
   return (
     <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-elfia-line pt-5">
-      <span className="text-xs font-medium text-elfia-muted">Share this shade</span>
+      <span className="text-xs font-medium text-elfia-muted">{t("Kongsi warna ini", "Share this shade")}</span>
       <button type="button" className={btnGhost}
         onClick={() => {
           /* navigator.share only exists on a phone and only over https; the
@@ -41,7 +43,7 @@ function ShareProduct({ product }: { product: Product }) {
           if (nav.share) { void nav.share({ title: product.name, text, url }).catch(() => {}); return; }
           void navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
         }}>
-        Share
+        {t("Kongsi", "Share")}
       </button>
       <a className={btnGhost} target="_blank" rel="noopener noreferrer"
         href={`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`}>
@@ -49,13 +51,14 @@ function ShareProduct({ product }: { product: Product }) {
       </a>
       <button type="button" className="text-xs text-elfia-muted underline hover:text-elfia-deep"
         onClick={() => void navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })}>
-        {copied ? "Link copied" : "Copy link"}
+        {copied ? t("Pautan disalin", "Link copied") : t("Salin pautan", "Copy link")}
       </button>
     </div>
   );
 }
 
 function NotifyMe({ product }: { product: Product }) {
+  const { t } = useLang();
   const [form, setForm] = useState({ name: "", phone: "", website: "" });
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
   const [error, setError] = useState("");
@@ -72,13 +75,13 @@ function NotifyMe({ product }: { product: Product }) {
       });
       if (!r.ok) {
         const j = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
-        setError(j?.error?.message ?? "Could not save that — please try again.");
+        setError(j?.error?.message ?? t("Tidak dapat disimpan. Sila cuba lagi.", "Could not save that — please try again."));
         setState("idle");
         return;
       }
       setState("done");
     } catch {
-      setError("Network problem — please try again.");
+      setError(t("Masalah rangkaian. Sila cuba lagi.", "Network problem — please try again."));
       setState("idle");
     }
   };
@@ -86,9 +89,10 @@ function NotifyMe({ product }: { product: Product }) {
   if (state === "done") {
     return (
       <div className="mt-6 rounded-2xl border border-elfia-rose/30 bg-elfia-veil p-4">
-        <p className="text-sm font-semibold text-elfia-deep">You&apos;re on the list.</p>
+        <p className="text-sm font-semibold text-elfia-deep">{t("Anda sudah dalam senarai.", "You're on the list.")}</p>
         <p className="mt-1 text-sm text-elfia-body">
-          We&apos;ll WhatsApp you the moment {splitName(product.name).shade} is back in stock.
+          {t(`Kami akan WhatsApp anda sebaik sahaja ${splitName(product.name).shade} ada stok semula.`,
+            `We'll WhatsApp you the moment ${splitName(product.name).shade} is back in stock.`)}
         </p>
       </div>
     );
@@ -96,26 +100,27 @@ function NotifyMe({ product }: { product: Product }) {
 
   return (
     <form onSubmit={submit} className="mt-6 rounded-2xl border border-elfia-line bg-white p-4">
-      <p className="text-sm font-semibold text-elfia-ink">Tell me when it&apos;s back</p>
+      <p className="text-sm font-semibold text-elfia-ink">{t("Beritahu saya bila ada semula", "Tell me when it's back")}</p>
       <p className="mt-0.5 text-xs text-elfia-muted">
-        We message you on WhatsApp when this shade is restocked. Nothing else, ever.
+        {t("Kami akan WhatsApp anda bila warna ini ada stok semula. Itu sahaja, tiada mesej lain.",
+          "We message you on WhatsApp when this shade is restocked. Nothing else, ever.")}
       </p>
       <input type="text" value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))}
         className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block">
-          <span className={labelClass}>Your name</span>
+          <span className={labelClass}>{t("Nama anda", "Your name")}</span>
           <input className={inputClass} value={form.name} maxLength={120} required
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
         </label>
         <label className="block">
-          <span className={labelClass}>WhatsApp number</span>
+          <span className={labelClass}>{t("Nombor WhatsApp", "WhatsApp number")}</span>
           <input className={inputClass} value={form.phone} maxLength={40} required inputMode="tel" placeholder="012 345 6789"
             onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
         </label>
       </div>
       <button type="submit" className={`${btnClass} mt-3 w-full sm:w-auto`} disabled={state === "sending"}>
-        {state === "sending" ? "Saving…" : "Notify me"}
+        {state === "sending" ? t("Menyimpan…", "Saving…") : t("Beritahu saya", "Notify me")}
       </button>
       {error && <p className="mt-2 text-sm font-medium text-red-700">{error}</p>}
     </form>
@@ -126,6 +131,7 @@ function NotifyMe({ product }: { product: Product }) {
     worked, how far free delivery is (from the live prices and settings, the
     same sum the cart does), and the way to pay. */
 function InCart({ products }: { products: Product[] }) {
+  const { t } = useLang();
   const config = useStoreConfig();
   const [count, setCount] = useState(cartCount);
   useEffect(() => {
@@ -138,16 +144,18 @@ function InCart({ products }: { products: Product[] }) {
   return (
     <div className="mt-5 bg-elfia-mauve/45 p-4" role="status">
       <p className="flex items-center gap-2 font-semibold text-elfia-ink">
-        <Icon name="check" size={18} strokeWidth={2.2} /> In your cart: {count} item{count === 1 ? "" : "s"}
+        <Icon name="check" size={18} strokeWidth={2.2} /> {t(`Dalam troli anda: ${count} barang`, `In your cart: ${count} item${count === 1 ? "" : "s"}`)}
       </p>
       {left !== null && (
         <p className="mt-1 text-[15px] text-elfia-body">
-          {left > 0 ? `Add ${fmtRM(left)} more for free delivery.` : "Your delivery is free."}
+          {left > 0
+            ? t(`Tambah ${fmtRM(left)} lagi untuk penghantaran percuma.`, `Add ${fmtRM(left)} more for free delivery.`)
+            : t("Penghantaran anda percuma.", "Your delivery is free.")}
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-3">
-        <Link href="/cart" className={btnClass}>Go to cart</Link>
-        <Link href="/shop" className={btnGhost}>Keep shopping</Link>
+        <Link href="/cart" className={btnClass}>{t("Pergi ke troli", "Go to cart")}</Link>
+        <Link href="/shop" className={btnGhost}>{t("Sambung membeli", "Keep shopping")}</Link>
       </div>
     </div>
   );
@@ -156,11 +164,12 @@ function InCart({ products }: { products: Product[] }) {
 /** v1.51.0 — the page is one static file, so a search engine that runs the
     page gets this product's own title, description, price and stock here. */
 function useProductMeta(p: Product | null | "missing") {
+  const { t } = useLang();
   useEffect(() => {
     if (!p || p === "missing") return;
     const { shade } = splitName(p.name);
     document.title = `${shade} ${collectionLabel(p)}, ${fmtRM(p.price_cents)} | ELFIA`;
-    const about = p.description || `${shade} from ELFIA, delivered across Malaysia.`;
+    const about = p.description || t(`${shade} daripada ELFIA, dihantar ke seluruh Malaysia.`, `${shade} from ELFIA, delivered across Malaysia.`);
     document.querySelector('meta[name="description"]')?.setAttribute("content", about);
     const tag = document.createElement("script");
     tag.type = "application/ld+json";
@@ -173,7 +182,7 @@ function useProductMeta(p: Product | null | "missing") {
     });
     document.head.append(tag);
     return () => tag.remove();
-  }, [p]);
+  }, [p, t]);
 }
 
 /** v1.44.0 — the product page's own shape while the product is on its way:
@@ -229,6 +238,7 @@ function ProductSkeleton() {
 }
 
 function ProductInner() {
+  const { t } = useLang();
   const params = useSearchParams();
   const id = Number(params.get("id"));
   const [p, setP] = useState<Product | null | "missing">(null);
@@ -291,8 +301,8 @@ function ProductInner() {
   if (p === "missing") {
     return (
       <main className="px-6 py-16 text-center">
-        <p className="text-sm text-elfia-muted">This product is no longer available.</p>
-        <Link href="/shop" className={`${btnClass} mt-4`}>Back to the shop</Link>
+        <p className="text-sm text-elfia-muted">{t("Produk ini sudah tiada.", "This product is no longer available.")}</p>
+        <Link href="/shop" className={`${btnClass} mt-4`}>{t("Kembali ke kedai", "Back to the shop")}</Link>
       </main>
     );
   }
@@ -319,7 +329,7 @@ function ProductInner() {
       <div className="mx-auto w-full max-w-6xl">
         <nav className="mb-3 flex items-center gap-1.5 text-xs text-elfia-muted">
           <Link href="/shop" className="flex items-center gap-1 hover:text-elfia-deep">
-            <Icon name="back" size={14} /> Shop
+            <Icon name="back" size={14} /> {t("Kedai", "Shop")}
           </Link>
           <span className="text-elfia-line">/</span>
           <span className="truncate text-elfia-body">{shade}</span>
@@ -328,12 +338,12 @@ function ProductInner() {
         <div className="grid gap-6 sm:grid-cols-2 sm:gap-10 lg:gap-16">
           {/* 4:5 — the shape the portal's photos are made in. */}
           <div className="relative self-start sm:sticky sm:top-32">
-            <Spotlight k={p.image_key} alt={`Model wearing ${shade}`} eager className="aspect-[4/5]"
+            <Spotlight k={p.image_key} alt={t(`Model memakai ${shade}`, `Model wearing ${shade}`)} eager className="aspect-[4/5]"
               sizes="(min-width: 1100px) 560px, (min-width: 640px) 50vw, 100vw" />
             <div className="absolute right-3.5 bottom-3.5"><WishHeart id={p.id} className="shadow-sm" /></div>
             {out && (
               <span className="absolute bottom-0 left-0 bg-white px-3 py-2 text-sm font-semibold text-elfia-body">
-                Sold out
+                {t("Habis dijual", "Sold out")}
               </span>
             )}
           </div>
@@ -358,7 +368,7 @@ function ProductInner() {
                 <>
                   <s className="ml-2 text-base font-normal text-elfia-muted" data-testid="product-was">{fmtRM(was)}</s>
                   <span className="ml-2 inline-block bg-elfia-mauve px-2 py-1 align-middle text-xs font-semibold text-elfia-ink">
-                    Save {fmtRM(was - p.price_cents)}
+                    {t(`Jimat ${fmtRM(was - p.price_cents)}`, `Save ${fmtRM(was - p.price_cents)}`)}
                   </span>
                 </>
               )}
@@ -371,21 +381,21 @@ function ProductInner() {
             <p className={`mt-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
               out ? "bg-elfia-blush text-elfia-body" : low ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}`}>
               <span className={`h-1.5 w-1.5 rounded-full ${out ? "bg-elfia-muted" : low ? "bg-amber-500" : "bg-emerald-500"}`} />
-              {out ? "Sold out — join the list below and we'll tell you first."
-                : low ? `Only ${low} left — order soon`
-                : counted ? `${counted} pieces available — ready to ship`
-                : "In stock — ready to ship"}
+              {out ? t("Habis dijual — daftar di bawah untuk tahu dahulu.", "Sold out — join the list below and we'll tell you first.")
+                : low ? t(`Tinggal ${low} sahaja — pesan segera`, `Only ${low} left — order soon`)
+                : counted ? t(`${counted} helai ada stok — sedia untuk dihantar`, `${counted} pieces available — ready to ship`)
+                : t("Ada stok — sedia untuk dihantar", "In stock — ready to ship")}
             </p>
 
             {!out && (
               <div ref={buyRef} className="mt-6 flex flex-wrap items-center gap-3">
                 <div className="flex h-14 items-center border border-elfia-line bg-white">
-                  <button type="button" aria-label="Decrease quantity" className="h-12 w-12 text-lg text-elfia-body" onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
+                  <button type="button" aria-label={t("Kurangkan kuantiti", "Decrease quantity")} className="h-12 w-12 text-lg text-elfia-body" onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
                   <span className="w-8 text-center text-sm font-semibold tabular-nums">{qty}</span>
-                  <button type="button" aria-label="Increase quantity" className="h-12 w-12 text-lg text-elfia-body" onClick={() => setQty((q) => Math.min(maxQty(p), q + 1))}>+</button>
+                  <button type="button" aria-label={t("Tambah kuantiti", "Increase quantity")} className="h-12 w-12 text-lg text-elfia-body" onClick={() => setQty((q) => Math.min(maxQty(p), q + 1))}>+</button>
                 </div>
                 <button type="button" className={`${btnClass} !h-14 flex-1 !text-base`} onClick={add}>
-                  Add to cart
+                  {t("Tambah ke troli", "Add to cart")}
                 </button>
               </div>
             )}
@@ -399,7 +409,7 @@ function ProductInner() {
             {fabric.length > 0 && (
               <dl className="mt-8 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t border-elfia-line pt-6 text-[15px]">
                 {fabric.map(([k, v]) => (
-                  <div key={k} className="contents"><dt className="text-elfia-muted">{k}</dt><dd className="font-medium text-elfia-ink">{v}</dd></div>
+                  <div key={k.en} className="contents"><dt className="text-elfia-muted">{t(k)}</dt><dd className="font-medium text-elfia-ink">{t(v)}</dd></div>
                 ))}
               </dl>
             )}
@@ -422,14 +432,14 @@ function ProductInner() {
         {/* v1.44.0 — skeleton until the first fetch lands. */}
         {others === null ? (
           <section className="mt-14" aria-busy="true">
-            <SectionHeader title="You may also like" href="/shop" />
+            <SectionHeader title={t("Anda mungkin suka", "You may also like")} href="/shop" />
             <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-4">
               <CardSkeleton n={4} />
             </div>
           </section>
         ) : also.length > 0 && (
           <section className="mt-14">
-            <SectionHeader title="You may also like" href="/shop" />
+            <SectionHeader title={t("Anda mungkin suka", "You may also like")} href="/shop" />
             <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-4">
               {also.map((o) => <ProductCard key={o.id} p={o} compact buy={false} />)}
             </div>
@@ -443,14 +453,14 @@ function ProductInner() {
         <div className="animate-rise above-tabbar fixed inset-x-0 z-30 border-t border-elfia-line bg-white px-4 py-2.5 lg:hidden">
           <div className="flex items-center gap-2.5">
             <div className="flex h-12 shrink-0 items-center border border-elfia-line">
-              <button type="button" aria-label="Decrease quantity" className="h-12 w-10 text-lg text-elfia-body" onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
+              <button type="button" aria-label={t("Kurangkan kuantiti", "Decrease quantity")} className="h-12 w-10 text-lg text-elfia-body" onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
               <span className="w-6 text-center text-sm font-semibold tabular-nums">{qty}</span>
-              <button type="button" aria-label="Increase quantity" className="h-12 w-10 text-lg text-elfia-body" onClick={() => setQty((q) => Math.min(maxQty(p), q + 1))}>+</button>
+              <button type="button" aria-label={t("Tambah kuantiti", "Increase quantity")} className="h-12 w-10 text-lg text-elfia-body" onClick={() => setQty((q) => Math.min(maxQty(p), q + 1))}>+</button>
             </div>
             <button type="button" onClick={add}
-              aria-label={`Add ${shade} to cart, ${fmtRM(p.price_cents * qty)}`}
+              aria-label={t(`Tambah ${shade} ke troli, ${fmtRM(p.price_cents * qty)}`, `Add ${shade} to cart, ${fmtRM(p.price_cents * qty)}`)}
               className="h-12 flex-1 bg-elfia-deep text-sm font-semibold text-white active:bg-elfia-deeper">
-              Add · {fmtRM(p.price_cents * qty)}
+              {t(`Tambah · ${fmtRM(p.price_cents * qty)}`, `Add · ${fmtRM(p.price_cents * qty)}`)}
             </button>
           </div>
         </div>

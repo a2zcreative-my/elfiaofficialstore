@@ -132,6 +132,14 @@ try {
   let last; for (let i = 0; i < 6; i++) last = await call("/auth/password-link", "POST", { email: "x@mail.test" }, { ip: "10.9.9.9" });
   ok("one caller gets five an hour", last.status === 429);
 
+  console.log("\nBahasa Malaysia first, English on request");
+  const wrong = (cookie) => call("/auth/login", "POST", { email: "nobody@mail.test", password: "x" }, { cookie });
+  ok("a message is in Bahasa Malaysia", (await wrong()).body.error.message === "Emel dan kata laluan itu tidak sepadan.");
+  ok("in English for the English page", (await wrong("elfia_lang=en")).body.error.message === "That email and password do not match.");
+  const badAddress = (cookie) => place("addr@mail.test", { address: undefined, address_parts: { unit: "1", street: "Jalan Contoh", postcode: "4300", city: "Kajang", state: "Selangor" } }, { cookie });
+  ok("so are the address rules", (await badAddress()).body.error.message === "Isi poskod 5 digit." && (await badAddress("elfia_lang=en")).body.error.message === "Enter the 5-digit postcode.");
+  ok("the password email is too", /Tetapkan kata laluan/.test(resetMail.subject) && /Pilih kata laluan baharu/.test(resetMail.text));
+
   console.log("\nold links");
   await place("late@mail.test");
   const late = linkIn((await tick())[0]);

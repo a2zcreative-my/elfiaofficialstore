@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 
 /* The page runs in the browser, and Next reads metadata only from server files. */
 export const metadata: Metadata = {
-  title: "Track your order — ELFIA OFFICIAL STORE",
-  description: "Find your ELFIA order and see where your parcel is.",
+  title: "Jejak pesanan anda — ELFIA OFFICIAL STORE",
+  description: "Cari pesanan ELFIA anda dan lihat di mana bungkusan anda berada.",
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {

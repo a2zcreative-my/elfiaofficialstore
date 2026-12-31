@@ -139,6 +139,13 @@ says so in red rather than pretending everything is fine.
 5. When the sandbox run is clean, set the LIVE account's three values, remove
    `BAYARCASH_SANDBOX` (if set) and repeat step 4 against the live account.
 
+## Two languages
+
+The shop is in Bahasa Malaysia first; BM | EN switches to English. Anything a
+customer reads is written in both, side by side: `t("Troli", "Cart")`, with
+Bahasa Malaysia first (see `lib/lang.ts`). The Worker reads the same choice
+from the `elfia_lang` cookie for its messages and emails.
+
 ## Accounts, and unpaid orders
 
 - **Accounts are optional.** /account gives a customer their order history and
