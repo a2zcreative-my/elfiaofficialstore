@@ -42,16 +42,24 @@
  * can actually draw one, and the tiles below — the same products, the same
  * live prices — are what a phone gets, with the PDF one tap away. Nobody is
  * ever left looking at an empty box.
+ *
+ * v1.65.0 — the owner drew the shades as a colour palette: one row a shade,
+ * the model's photo, three swatches of the cloth, its name and a word for its tone.
+ * The rows below are that. The colour and the words come from the owner's
+ * palette (lib/shade-card.ts); a shade added in the portal later has them read
+ * from its photo until it is given a line there. The live price stays on every row:
+ * it is the reason this page exists.
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
-  STORE, collectionsOf, comparePrice, fmtRM, isSoldOut, splitName,
+  FEATURED_KEY, STORE, collectionsOf, comparePrice, fmtRM, isSoldOut, shadesOf, splitName,
   type Product,
 } from "@/lib/config";
 
-import { Icon, Skel, Spotlight, useDataRefresh } from "../ui";
+import { Swatch, useCloth } from "../order-kit";
+import { Icon, Skel, useDataRefresh } from "../ui";
 
 /** The catalog's cover, from the stable route: the CEO's uploaded cover
     when one exists (v1.21.0), the shipped one otherwise. It carries no
@@ -64,30 +72,49 @@ const COVER = "/api/v1/catalog-cover";
     addresses, so nothing already shared breaks. */
 const PDF = "/catalog.pdf";
 
-/** One shade: the same close photo on linen as the product cards, with its
-    live price and its code. The ELFIA wall the owner asked for behind the
-    model (v1.30.0, the portal's own upload since v1.32.0) comes up with the
-    spotlight. */
-function Tile({ p }: { p: Product }) {
+/* The three swatches of a shade: the plain colour, the cloth as it drapes, and
+   its weave in shade. The drape and the weave are the owner's own swatches made
+   grey (public/cloth), coloured here the way the folded pile is. */
+const swatch = (tone: string, i: number): React.CSSProperties => ({
+  backgroundColor: tone,
+  ...(i > 0 && {
+    backgroundImage: `url(/cloth/${i === 1 ? "drape" : "weave"}.webp)`, backgroundSize: "100% 100%", backgroundBlendMode: "hard-light",
+    /* cloth keeps its colour where it falls into shadow; grey alone would dirty it */
+    filter: "saturate(1.35)",
+  }),
+});
+
+const GRID = "grid gap-x-10 sm:grid-cols-2";
+
+/** One shade on the palette: the model, three swatches of the cloth, its
+    name, a word for its tone, and its live price. The row opens the product. */
+function Row({ p }: { p: Product }) {
   const { shade } = splitName(p.name);
   const was = comparePrice(p);
   const sold = isSoldOut(p);
+  const { tone, word } = useCloth(p);
+  const colour = tone ?? "var(--color-elfia-mauve)";
   return (
-    <Link href={`/p?id=${p.id}`} className="group block">
-      <span className="relative block">
-        <Spotlight k={p.image_key} alt="" dim={sold} close className="aspect-[3/4]"
-          sizes="(min-width: 1024px) 38vw, 75vw" />
-        {sold && <span className="absolute bottom-3 left-3 bg-white px-2.5 py-1 text-xs font-semibold text-elfia-body">Sold out</span>}
+    <Link href={`/p?id=${p.id}`} className="group flex items-center gap-3 border-b border-elfia-line py-3 sm:gap-4">
+      <span className="w-14 shrink-0 sm:w-[4.5rem]"><Swatch p={p} plain dim={sold} sizes="90px" /></span>
+      <span className="flex shrink-0 gap-1.5" aria-hidden>
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="h-9 w-9 rounded-[7px] shadow-[inset_0_0_0_1px_rgb(51_10_15/0.07),0_1px_2px_rgb(51_10_15/0.14)] transition-colors duration-500 sm:h-12 sm:w-12 xl:h-14 xl:w-14"
+            style={swatch(colour, i)} />
+        ))}
       </span>
-      <span className="display mt-3 block text-xl leading-tight text-elfia-ink group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4">
-        {shade}
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm leading-tight font-bold tracking-wide text-elfia-deeper uppercase group-hover:underline group-hover:underline-offset-4 sm:text-[15px]">
+          {shade}
+        </span>
+        {word && <span className="mt-0.5 block text-[13px] leading-tight text-elfia-body">{word}</span>}
+        {/* THE LIVE PRICE. This is the whole reason the page was rebuilt. */}
+        <span className="mt-1 block text-[13px] font-semibold text-elfia-deep">
+          {fmtRM(p.price_cents)}
+          {was && <s className="ml-1.5 text-xs font-normal text-elfia-muted">{fmtRM(was)}</s>}
+          {sold && <span className="ml-2 text-xs font-normal text-elfia-muted">Sold out</span>}
+        </span>
       </span>
-      {/* THE LIVE PRICE. This is the whole reason the page was rebuilt. */}
-      <span className="mt-1 block text-[15px] font-semibold text-elfia-deep">
-        {fmtRM(p.price_cents)}
-        {was && <s className="ml-1.5 text-[13px] font-normal text-elfia-muted">{fmtRM(was)}</s>}
-      </span>
-      {p.sku && <span className="mt-0.5 block text-xs tracking-wider text-elfia-muted">{p.sku}</span>}
     </Link>
   );
 }
@@ -101,14 +128,18 @@ export default function Catalog() {
   useEffect(() => {
     void fetch("/api/v1/products")
       .then((r) => r.json())
-      .then((j: { products: Product[] }) => setProducts(j.products))
+      /* v1.65.0 — the lookbook is shades; add-ons are offered beside the
+         order instead (lib/config.ts → isAddOn). */
+      .then((j: { products: Product[] }) => setProducts(shadesOf(j.products)))
       .catch(() => setProducts([]));
   }, [refresh]);
 
   const all = products ?? [];
   /* Grouped exactly the way the shop groups: the portal names the
      collections, so a collection she invents appears here on its own. */
-  const groups = collectionsOf(all)
+  /* ELFIA Exclusive is a pick from these same shades: on a palette each shade
+     has one row. */
+  const groups = collectionsOf(all).filter((g) => g.key !== FEATURED_KEY)
     .map((g) => ({ g, items: all.filter(g.match) }))
     .filter((x) => x.items.length > 0);
 
@@ -179,23 +210,35 @@ export default function Catalog() {
           </object>
         </div>
 
-        {/* ---- the shades, by collection ---- */}
+        {/* ---- the colour palette ---- */}
+        <div className="mt-12 text-center">
+          <h2 className="text-xl font-bold tracking-[0.1em] text-elfia-deeper uppercase sm:text-2xl">
+            The Color Palette <span aria-hidden className="hidden sm:inline">•</span> <span className="block sm:inline">Shade Catalog</span>
+          </h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-elfia-body">
+            Explore our signature shades, curated tones, and fabric nuances.
+          </p>
+        </div>
+
         {/* v1.44.0 — skeleton until the first fetch lands: one collection
             section in its own shape — the wordmark-and-rule header, then the
-            tile grid (photo, name, price) on the same breakpoints. */}
+            palette rows (photo, three swatches, name, price). */}
         {products === null && (
-          <section className="mt-12" aria-busy="true">
+          <section className="mt-8" aria-busy="true">
             <div className="flex items-center gap-3">
               <Skel className="h-7 w-32 sm:h-8" />
               <span className="h-px flex-1 border-t border-dashed border-elfia-rose/60" />
               <Skel className="h-3 w-14" />
             </div>
-            <div className="mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:grid-cols-3 sm:gap-x-3.5 sm:gap-y-9 lg:grid-cols-4 xl:grid-cols-5">
+            <div className={`mt-3 ${GRID}`}>
               {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i}>
-                  <Skel className="aspect-[3/4] w-full" />
-                  <Skel className="mt-3 h-5 w-2/3" />
-                  <Skel className="mt-2 h-4 w-1/2" />
+                <div key={i} className="flex items-center gap-3 border-b border-elfia-line py-3 sm:gap-4">
+                  <Skel className="h-14 w-14 shrink-0 sm:h-[4.5rem] sm:w-[4.5rem]" />
+                  <Skel className="h-9 w-[7.5rem] shrink-0 sm:h-12 sm:w-[9.75rem] xl:h-14 xl:w-[11.25rem]" />
+                  <div className="min-w-0 flex-1">
+                    <Skel className="h-4 w-3/4" />
+                    <Skel className="mt-2 h-3 w-1/2" />
+                  </div>
                 </div>
               ))}
             </div>
@@ -209,7 +252,7 @@ export default function Catalog() {
         )}
 
         {groups.map(({ g, items }) => (
-          <section key={g.key} className="mt-12">
+          <section key={g.key} className="mt-8">
             {/* The printed catalog's section rule: wordmark, then a dashed
                 line running to the edge. */}
             <div className="flex items-center gap-3">
@@ -222,8 +265,8 @@ export default function Catalog() {
               </span>
             </div>
 
-            <div className="mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:grid-cols-3 sm:gap-x-3.5 sm:gap-y-9 lg:grid-cols-4 xl:grid-cols-5">
-              {items.map((p) => <Tile key={p.id} p={p} />)}
+            <div className={`mt-3 ${GRID}`}>
+              {items.map((p) => <Row key={p.id} p={p} />)}
             </div>
 
             <div className="mt-6 text-center">

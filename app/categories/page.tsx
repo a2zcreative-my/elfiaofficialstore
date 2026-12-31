@@ -17,7 +17,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { collectionsOf, fmtRM, isSoldOut, type Product } from "@/lib/config";
+import { collectionsOf, fmtRM, isSoldOut, shadesOf, type Product } from "@/lib/config";
 
 import { EmptyState, Skel, Spotlight, useDataRefresh } from "./../ui";
 
@@ -47,7 +47,8 @@ export default function CategoriesPage() {
   useEffect(() => {
     void fetch("/api/v1/products")
       .then((r) => r.json())
-      .then((j: { products: Product[] }) => setProducts(j.products))
+      /* v1.65.0 — add-ons are offered beside an order, not as a collection. */
+      .then((j: { products: Product[] }) => setProducts(shadesOf(j.products)))
       .catch(() => setProducts([]));
   }, [refresh]);
 

@@ -63,6 +63,28 @@ Every product has an availability mode (v0.7.0, `track_stock`):
 Switch designs to counting once the real numbers are in — they arrive by
 themselves from the portal (see below), or type them in /admin.
 
+## Add-ons — selling a little more with each order
+
+An add-on is an ordinary product whose **Collection is "Add-on"** in the
+portal's ELFIA tab ("Add-ons", "Add on" and "Addon" work too). Name it, price
+it and stock it there like any other product. The shop then:
+
+- keeps it out of the shade listings (home, shop, collections, the lookbook);
+- offers it beside the order, one tap to add: on **/quick** (Quick order), in
+  the cart and on the checkout receipt.
+
+It is a normal order line, so it is priced by the server, counted for free
+delivery and shown on the order like everything else. Remove the Collection
+(or deactivate the product) and it stops being offered. With no add-ons, the
+phone's order sheet and checkout offer other shades in the same place.
+
+## The shade card
+
+The swatches on /catalog and the folded pile at checkout take each shade's
+colour, and the words for it, from `lib/shade-card.ts`. A shade that is not in
+it (new, or renamed in the portal) has both worked out from its photo. Add a
+line there to choose them.
+
 ## Inventory sync with the agency portal
 
 The store and the portal sell the same physical pieces, so they exchange

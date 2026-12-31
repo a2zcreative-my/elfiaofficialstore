@@ -1,3 +1,39 @@
+## v1.65.0 (31-12-2026) — Quick order, and add-ons
+
+The owner sent a recording of another shop's order page: "I want to make the
+order for ELFIA looks like this but not really looks like this. Identity must
+ELFIA itself. But customer have the option to add on so that I can generate
+further selling."
+
+The owner then drew each screen, and this is those drawings.
+
+- /quick, "Quick order": every shade on one page, in the catalogue's mauve
+  circle. Tap a shade to add it and again for one more; it drops into a ribboned
+  parcel that keeps the count. On a computer the order stands beside the shades
+  on a torn receipt; on a phone it is a sheet, with Checkout held at its foot.
+- Cart is now that same page. On a phone it opens with the order already up.
+  "Save for later" is gone from it; the heart on a product still does that.
+- Checkout is one receipt: the free-delivery line, the lines (still editable),
+  the add-ons, the total, and "Continue to Payment". The first press opens the
+  delivery details under the total, the second places the order. They are
+  already open for a signed-in customer or a half-filled form. What is asked
+  for, and how the order is priced and placed, has not changed.
+- Beside it the order is a pile of folded scarves in their own colours. The
+  cloth is real: two folds and two swatches taken from the owner's pictures,
+  made grey (public/cloth) and coloured for each shade.
+- The catalog lists the shades as a colour palette: photo, three swatches, a
+  word for the tone, and still the live price. The colours and words are the
+  owner's (lib/shade-card.ts). A new shade gets them from its photo until it
+  has a line there.
+- Add-ons. Give a product the Collection "Add-on" in the portal and it stops
+  being listed as a shade and is offered beside the order instead, on Quick
+  order, the cart and checkout, one tap to add. It is priced and stocked like
+  any other product.
+- Until there are add-ons, the phone's order sheet and checkout offer other
+  shades in that place, led by the cheapest one that makes delivery free.
+- Reached from the Cart, a "Quick order" button on the shop page, and
+  "Add more" on the receipt.
+
 ## v1.64.1 (30-12-2026) — A quicker headline
 
 The owner asked for the headline to be faster. Both lines are now fully
