@@ -19,9 +19,12 @@ import {
   maxQty, readCart, readWishlist, splitName, toggleWish,
   type Product, type StoreConfig,
 } from "@/lib/config";
+import type { Bi } from "@/lib/lang";
 import LIGHT from "@/lib/photos.json";
 import LOOKS from "@/lib/looks.json";
 import { LOOK_WIDTH, ZOOMS, closeUp, lookOf, type Look } from "@/lib/look";
+
+import { useLang } from "./lang";
 
 /* ---------- icons ----------
    One 24px stroke set, so nothing on the storefront looks borrowed. */
@@ -170,9 +173,10 @@ export function useWishlist(): number[] {
 export function WishHeart({ id, className = "", plain = false }: { id: number; className?: string; /** No white disc: for use off the photo. */ plain?: boolean }) {
   const ids = useWishlist();
   const on = ids.includes(id);
+  const { t } = useLang();
   const [bump, setBump] = useState(false);
   return (
-    <button type="button" aria-pressed={on} aria-label={on ? "Remove from wishlist" : "Save to wishlist"}
+    <button type="button" aria-pressed={on} aria-label={on ? t("Buang daripada kegemaran", "Remove from wishlist") : t("Simpan ke kegemaran", "Save to wishlist")}
       onClick={(e) => {
         e.preventDefault(); e.stopPropagation();   // the card is a link
         const now = toggleWish(id);
@@ -208,6 +212,7 @@ export function WishHeart({ id, className = "", plain = false }: { id: number; c
    Ticks every second only while a sale is actually running: no sale, no
    timer, so a shop with nothing on offer does no work at all. */
 export function FlashPill({ p, compact = false }: { p: Product; compact?: boolean }) {
+  const { lang, t } = useLang();
   const [left, setLeft] = useState<number | null>(() => flashLeftMs(p));
   useEffect(() => {
     /* Re-read from the product on every tick rather than counting down a
@@ -230,13 +235,15 @@ export function FlashPill({ p, compact = false }: { p: Product; compact?: boolea
       /* The countdown changes every second; without this a screen reader
          would announce it endlessly. The label carries the meaning once. */
       role="img"
-      aria-label={`Flash sale${off > 0 ? `, ${off}% off` : ""}, ends in ${flashCountdown(left)}`}
+      aria-label={t(`Jualan kilat${off > 0 ? `, potongan ${off}%` : ""}, tamat dalam ${flashCountdown(left, lang)}`,
+        `Flash sale${off > 0 ? `, ${off}% off` : ""}, ends in ${flashCountdown(left, lang)}`)}
     >
       <span aria-hidden className={`bg-elfia-sale text-white ${compact ? "p-2" : "px-3 py-2.5"}`}>
-        {off > 0 ? `-${off}%` : "Sale"}
+        {off > 0 ? `-${off}%` : t("Jualan", "Sale")}
       </span>
       <span aria-hidden className={`bg-white font-semibold whitespace-nowrap text-elfia-deep tabular-nums ${compact ? "p-2" : "px-3 py-2.5"}`}>
-        {compact ? <>{flashCountdown(left)}<span className="max-[374px]:hidden"> left</span></> : `Flash sale ends in ${flashCountdown(left)}`}
+        {compact ? <>{flashCountdown(left, lang)}<span className="max-[374px]:hidden">{t(" lagi", " left")}</span></>
+          : t(`Jualan kilat tamat dalam ${flashCountdown(left, lang)}`, `Flash sale ends in ${flashCountdown(left, lang)}`)}
       </span>
     </span>
   );
@@ -440,6 +447,7 @@ export function Spotlight({ k, alt, sizes, eager, dim = false, close = false, cl
    link, not inside it. */
 
 export function ProductCard({ p, compact = false, buy = true }: { p: Product; compact?: boolean; buy?: boolean }) {
+  const { t } = useLang();
   const { shade } = splitName(p.name);
   const out = isSoldOut(p);
   const low = lowStock(p);
@@ -457,9 +465,9 @@ export function ProductCard({ p, compact = false, buy = true }: { p: Product; co
   const add = () => {
     /* Never past what is on the shelf: checkout would refuse the order. */
     const have = readCart().find((l) => l.id === p.id)?.qty ?? 0;
-    if (have >= maxQty(p)) { setSaid(`All ${have} in cart`); return; }
+    if (have >= maxQty(p)) { setSaid(t(`Semua ${have} dalam troli`, `All ${have} in cart`)); return; }
     addToCart(p.id, 1);
-    setSaid("Added");
+    setSaid(t("Ditambah", "Added"));
   };
   const badge = "absolute bottom-3 left-3 px-2.5 py-1 text-xs font-semibold";
   return (
@@ -474,12 +482,12 @@ export function ProductCard({ p, compact = false, buy = true }: { p: Product; co
             nothing is more useful than knowing she cannot buy it, and two
             badges on one photo is how a card stops being readable. A plain
             sale needs no badge: the old price is struck beside the new. */}
-        {out ? <span className={`${badge} bg-white text-elfia-body`}>Sold out</span>
+        {out ? <span className={`${badge} bg-white text-elfia-body`}>{t("Habis dijual", "Sold out")}</span>
           : flash ? <span className="pointer-events-none absolute right-16 bottom-3 left-3 flex"><FlashPill p={p} compact /></span>
-          : low ? <span className={`${badge} bg-elfia-deep text-white`}>{low} left</span>
+          : low ? <span className={`${badge} bg-elfia-deep text-white`}>{t(`Tinggal ${low}`, `${low} left`)}</span>
           : null}
         {buy && !out && (
-          <button type="button" onClick={add} aria-label={`Add ${shade} to cart`}
+          <button type="button" onClick={add} aria-label={t(`Tambah ${shade} ke troli`, `Add ${shade} to cart`)}
             className={`absolute right-2.5 bottom-2.5 flex h-11 min-w-11 items-center justify-center rounded-full text-[13px] font-semibold transition-colors ${
               said ? "bg-elfia-deep px-4 text-white" : "bg-white/95 text-elfia-deep hover:bg-elfia-deep hover:text-white"}`}>
             {said ? <><Icon name="check" size={16} className="mr-1.5 -ml-0.5" strokeWidth={2.2} />{said}</> : <BagPlus />}
@@ -502,7 +510,7 @@ export function ProductCard({ p, compact = false, buy = true }: { p: Product; co
       </div>
       {buy && out && (
         <Link href={`/p?id=${p.id}`} className="mt-1 inline-flex min-h-11 items-center self-start text-sm font-semibold text-elfia-deep underline underline-offset-4">
-          Tell me when it&apos;s back
+          {t("Beritahu saya bila ada semula", "Tell me when it's back")}
         </Link>
       )}
     </div>
@@ -522,16 +530,23 @@ const BagPlus = () => (
    pages. Every line repeats a term from /shipping or /refund, or a figure from
    the shop's live settings. If a term changes there, change it here. */
 export function BuyingFacts({ config, className = "" }: { config: StoreConfig | null; className?: string }) {
+  const { t } = useLang();
+  const free = config ? fmtRM(config.free_above_cents) : "", fee = config ? fmtRM(config.shipping_cents) : "";
+  const qr = config?.gateway_methods?.includes("duitnow_qr");
   const facts: { icon: IconName; title: string; note: string; href: string; link: string }[] = [
-    { icon: "truck", title: "Delivered across Malaysia",
-      note: `${config ? `${fmtRM(config.shipping_cents)}, or free from ${fmtRM(config.free_above_cents)}. ` : ""}Packed in 1–2 working days, then usually 2–5 working days by courier.`,
-      href: "/shipping", link: "Shipping" },
-    { icon: "shield", title: config?.gateway ? "Secure online payment" : "Pay by bank transfer",
-      note: config?.gateway ? `${config.gateway_methods?.includes("duitnow_qr") ? "FPX, DuitNow QR or Boost PayFlex, on" : "FPX opens on"} Bayarcash's secure page, so ELFIA never sees your bank password.` : "Transfer after you order, then upload your receipt.",
-      href: "/terms", link: "Terms" },
-    { icon: "box", title: "Wrong or damaged item?",
-      note: "WhatsApp us a photo within 3 days of delivery. We replace it or refund it in full.",
-      href: "/refund", link: "Refunds" },
+    { icon: "truck", title: t("Dihantar ke seluruh Malaysia", "Delivered across Malaysia"),
+      note: t(`${config ? `${fee}, atau percuma dari ${free}. ` : ""}Dibungkus dalam 1–2 hari bekerja, kemudian biasanya 2–5 hari bekerja dengan kurier.`,
+        `${config ? `${fee}, or free from ${free}. ` : ""}Packed in 1–2 working days, then usually 2–5 working days by courier.`),
+      href: "/shipping", link: t("Penghantaran", "Shipping") },
+    { icon: "shield", title: config?.gateway ? t("Bayaran dalam talian yang selamat", "Secure online payment") : t("Bayar dengan pindahan bank", "Pay by bank transfer"),
+      note: config?.gateway
+        ? t(`${qr ? "FPX, DuitNow QR atau Boost PayFlex, di" : "FPX dibuka di"} halaman selamat Bayarcash, jadi ELFIA tidak pernah melihat kata laluan bank anda.`,
+          `${qr ? "FPX, DuitNow QR or Boost PayFlex, on" : "FPX opens on"} Bayarcash's secure page, so ELFIA never sees your bank password.`)
+        : t("Buat pindahan selepas memesan, kemudian muat naik resit anda.", "Transfer after you order, then upload your receipt."),
+      href: "/terms", link: t("Terma", "Terms") },
+    { icon: "box", title: t("Barang salah atau rosak?", "Wrong or damaged item?"),
+      note: t("WhatsApp kami gambarnya dalam masa 3 hari selepas diterima. Kami ganti atau pulangkan wang sepenuhnya.", "WhatsApp us a photo within 3 days of delivery. We replace it or refund it in full."),
+      href: "/refund", link: t("Bayaran balik", "Refunds") },
   ];
   return (
     <ul className={`grid grid-cols-1 gap-x-10 gap-y-5 ${className}`}>
@@ -553,6 +568,7 @@ export function BuyingFacts({ config, className = "" }: { config: StoreConfig | 
 /* ---------- layout furniture ---------- */
 
 export function SectionHeader({ title, href, hint }: { title: string; href?: string; hint?: string }) {
+  const { t } = useLang();
   return (
     <div className="mb-5 flex items-end justify-between gap-3">
       <div>
@@ -561,7 +577,7 @@ export function SectionHeader({ title, href, hint }: { title: string; href?: str
       </div>
       {href && (
         <Link href={href} className="flex min-h-11 shrink-0 items-center gap-0.5 text-sm font-semibold text-elfia-deep hover:underline">
-          View all <Icon name="chevron" size={14} strokeWidth={2} />
+          {t("Lihat semua", "View all")} <Icon name="chevron" size={14} strokeWidth={2} />
         </Link>
       )}
     </div>
@@ -706,13 +722,13 @@ export function PageSkeleton({ title = true, width = "max-w-5xl" }: { title?: bo
    One vocabulary for the badge on the dashboard, the tabs, and the order
    page, so a customer never sees an order called two different things. */
 
-export const STATUS_LABEL: Record<string, string> = {
-  pending_payment: "Awaiting payment",
-  payment_review: "Checking receipt",
-  paid: "Paid — packing",
-  shipped: "Shipped",
-  completed: "Delivered",
-  cancelled: "Cancelled",
+export const STATUS_LABEL: Record<string, Bi> = {
+  pending_payment: { ms: "Menunggu bayaran", en: "Awaiting payment" },
+  payment_review: { ms: "Menyemak resit", en: "Checking receipt" },
+  paid: { ms: "Dibayar — dibungkus", en: "Paid — packing" },
+  shipped: { ms: "Dihantar", en: "Shipped" },
+  completed: { ms: "Diterima", en: "Delivered" },
+  cancelled: { ms: "Dibatalkan", en: "Cancelled" },
 };
 
 export const STATUS_STYLE: Record<string, string> = {
@@ -725,9 +741,11 @@ export const STATUS_STYLE: Record<string, string> = {
 };
 
 export function StatusPill({ status }: { status: string }) {
+  const { t } = useLang();
+  const label = STATUS_LABEL[status];
   return (
     <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${STATUS_STYLE[status] ?? "bg-elfia-blush text-elfia-body"}`}>
-      {STATUS_LABEL[status] ?? status}
+      {label ? t(label) : status}
     </span>
   );
 }

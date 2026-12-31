@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 /* The page runs in the browser, and Next reads metadata only from server files. */
 export const metadata: Metadata = {
-  title: "Checkout — ELFIA OFFICIAL STORE",
+  title: "Pesanan anda — ELFIA OFFICIAL STORE",
   robots: { index: false },
 };
 

@@ -8,11 +8,13 @@
  */
 
 import type { AddressParts } from "@/lib/address";
+import type { Bi, Lang } from "@/lib/lang";
 
 export const STORE = {
   name: "ELFIA OFFICIAL STORE",
   /* v1.5.2 — the CEO: "ELFIA branding name is First Sight, Forever Yours". */
-  tagline: "First Sight, Forever Yours",
+  /* v1.66.0 — the owner: it "also require BM". */
+  tagline: { ms: "Pandangan Pertama, Milikmu Selamanya", en: "First Sight, Forever Yours" },
   url: "https://elfiaofficialstore.my",
 } as const;
 
@@ -145,14 +147,16 @@ export const isFlashSale = (p: Product, now: number = Date.now()): boolean =>
 
 /** "1d 4h" / "3h 12m" / "9m 05s" — the last hour counts seconds, because
     that is when it matters. Deliberately short: this sits inside a pill. */
-export const flashCountdown = (ms: number): string => {
+export const flashCountdown = (ms: number, lang: Lang): string => {
+  /* hari, jam, minit, saat */
+  const [D, H, S] = lang === "en" ? ["d", "h", "s"] : ["h", "j", "s"];
   const s = Math.max(0, Math.floor(ms / 1000));
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60), sec = s % 60;
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${String(sec).padStart(2, "0")}s`;
-  return `${sec}s`;
+  if (d > 0) return `${d}${D} ${h}${H}`;
+  if (h > 0) return `${h}${H} ${m}m`;
+  if (m > 0) return `${m}m ${String(sec).padStart(2, "0")}${S}`;
+  return `${sec}${S}`;
 };
 
 /** The single answer to "can this be bought right now?". Everything on the
@@ -291,11 +295,11 @@ export interface OrderView {
 
 /** "20-08-2026 13:04" from the Worker's "2026-08-20 13:04:11" (UTC). Shown in
     Malaysian time, because that is where every customer of this shop is. */
-export const fmtWhen = (iso: string | null | undefined): string => {
+export const fmtWhen = (iso: string | null | undefined, lang: Lang): string => {
   if (!iso) return "";
   const t = Date.parse(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`);
   if (Number.isNaN(t)) return iso;
-  return new Date(t).toLocaleString("en-MY", {
+  return new Date(t).toLocaleString(lang === "en" ? "en-MY" : "ms-MY", {
     timeZone: "Asia/Kuala_Lumpur", day: "2-digit", month: "short",
     hour: "2-digit", minute: "2-digit", hour12: true,
   });
@@ -414,24 +418,24 @@ export const addOnsOf = (products: Product[]): Product[] =>
    bar (TABS), a desktop gets a web header (NAV_LINKS). Both point at the same
    routes — there is one storefront, not two. */
 export const NAV_LINKS = [
-  { href: "/shop", label: "Shop" },
-  { href: "/categories", label: "Collections" },
+  { href: "/shop", label: { ms: "Kedai", en: "Shop" } },
+  { href: "/categories", label: { ms: "Koleksi", en: "Collections" } },
   /* v1.15.0 — the lookbook (CEO, 26-08: "a new slug for Catalog so that
      customer has option to view the catalog"). It sits next to Collections
      because that is what someone browsing is already looking at. */
-  { href: "/catalog", label: "Catalog" },
-  { href: "/track", label: "Track order" },
-  { href: "/policies", label: "Delivery & returns" },
+  { href: "/catalog", label: { ms: "Katalog", en: "Catalog" } },
+  { href: "/track", label: { ms: "Jejak pesanan", en: "Track order" } },
+  { href: "/policies", label: { ms: "Penghantaran & pemulangan", en: "Delivery & returns" } },
 ] as const;
 
 export type TabKey = "home" | "shop" | "categories" | "wishlist" | "account";
 
-export const TABS: { key: TabKey; href: string; label: string }[] = [
-  { key: "home", href: "/", label: "Home" },
-  { key: "shop", href: "/shop", label: "Shop" },
-  { key: "categories", href: "/categories", label: "Collections" },
-  { key: "wishlist", href: "/wishlist", label: "Wishlist" },
-  { key: "account", href: "/account", label: "Profile" },
+export const TABS: { key: TabKey; href: string; label: Bi }[] = [
+  { key: "home", href: "/", label: { ms: "Utama", en: "Home" } },
+  { key: "shop", href: "/shop", label: { ms: "Kedai", en: "Shop" } },
+  { key: "categories", href: "/categories", label: { ms: "Koleksi", en: "Collections" } },
+  { key: "wishlist", href: "/wishlist", label: { ms: "Kegemaran", en: "Wishlist" } },
+  { key: "account", href: "/account", label: { ms: "Profil", en: "Profile" } },
 ];
 
 /* ---- wishlist (v1.4.0) ----
@@ -488,7 +492,7 @@ export const wishCount = (): number => readWishlist().length;
 export interface Group {
   key: string;
   label: string;
-  blurb?: string;
+  blurb?: Bi;
   match: (p: Product) => boolean;
 }
 
@@ -536,7 +540,7 @@ export const collectionsOf = (products: Product[]): Group[] => {
     groups.push({
       key: FEATURED_KEY,
       label: "ELFIA Exclusive",
-      blurb: "Hand-picked by the studio",
+      blurb: { ms: "Pilihan khas studio kami", en: "Hand-picked by the studio" },
       match: (p: Product) => p.featured === 1,
     });
   }
@@ -554,11 +558,11 @@ export const inGroup = (products: Product[], key: string | null): Product[] => {
 /* ---- listing sorts (v1.4.0) ---- */
 export type SortKey = "featured" | "price_asc" | "price_desc" | "name";
 
-export const SORTS: { key: SortKey; label: string }[] = [
-  { key: "featured", label: "Featured" },
-  { key: "price_asc", label: "Price: low to high" },
-  { key: "price_desc", label: "Price: high to low" },
-  { key: "name", label: "Name A–Z" },
+export const SORTS: { key: SortKey; label: Bi }[] = [
+  { key: "featured", label: { ms: "Pilihan", en: "Featured" } },
+  { key: "price_asc", label: { ms: "Harga: rendah ke tinggi", en: "Price: low to high" } },
+  { key: "price_desc", label: { ms: "Harga: tinggi ke rendah", en: "Price: high to low" } },
+  { key: "name", label: { ms: "Nama A–Z", en: "Name A–Z" } },
 ];
 
 export const sortProducts = (list: Product[], key: SortKey): Product[] => {

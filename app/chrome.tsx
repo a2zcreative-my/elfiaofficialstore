@@ -24,6 +24,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { CART_EVENT, NAV_LINKS, STORE, TABS, cartCount, clearRemembered, fmtRM, waLink, type StoreConfig } from "@/lib/config";
 
+import { LangSwitch, useLang } from "./lang";
 import { Icon, useDataRefresh, useWishlist, type IconName } from "./ui";
 
 /** One fetch of the store config, shared by the header and the bubble.
@@ -95,6 +96,7 @@ function Badge({ n }: { n: number }) {
 function SearchBox({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [q, setQ] = useState("");
+  const { t } = useLang();
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); router.push(q.trim() ? `/shop?q=${encodeURIComponent(q.trim())}` : "/shop"); }}
@@ -103,8 +105,8 @@ function SearchBox({ compact = false }: { compact?: boolean }) {
          phone header pushed the page 77px wider than a 320px screen. */
       className={`flex items-center gap-2 bg-elfia-veil px-3.5 ${compact ? "h-10 min-w-0 flex-1" : "h-10 w-40 min-w-0 lg:w-56"}`}>
       <Icon name="search" size={16} className="shrink-0 text-elfia-muted" />
-      <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the shop"
-        placeholder="Search a shade"
+      <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("Cari dalam kedai", "Search the shop")}
+        placeholder={t("Cari warna", "Search a shade")}
         className="min-w-0 flex-1 bg-transparent text-sm text-elfia-ink outline-none placeholder:text-elfia-muted/80" />
     </form>
   );
@@ -119,34 +121,41 @@ export function SiteHeader() {
   /* v1.61.1 — wipe order links an older version kept, on any page. */
   useEffect(() => { clearRemembered(); }, []);
 
+  const { t } = useLang();
+  const cartLabel = t(`Troli, ${count} barang`, `Cart, ${count} item${count === 1 ? "" : "s"}`);
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
   return (
     <header className="sticky top-0 z-40">
       {/* Announcement bar — the free-delivery threshold is the Worker's fact,
           so the bar only claims a number once the config has arrived. */}
-      <div className="bg-elfia-deep px-4 py-2 text-center text-[13px] text-white">
-        {config && config.free_above_cents > 0
-          ? <>Free delivery from {fmtRM(config.free_above_cents)} · We deliver across Malaysia</>
-          : <>Order direct from ELFIA · We deliver across Malaysia</>}
+      <div className="flex items-center gap-2 bg-elfia-deep py-1 pr-1.5 pl-4 text-[13px] text-white lg:pr-8 lg:pl-32">
+        <p className="min-w-0 flex-1 leading-snug lg:text-center">
+          {config && config.free_above_cents > 0
+            ? t(<>Penghantaran percuma dari {fmtRM(config.free_above_cents)}</>, <>Free delivery from {fmtRM(config.free_above_cents)}</>)
+            : t("Pesan terus daripada ELFIA", "Order direct from ELFIA")}
+          {/* A phone has room for one of the two, and the switch. */}
+          <span className="hidden sm:inline">{t(" · Kami hantar ke seluruh Malaysia", " · We deliver across Malaysia")}</span>
+        </p>
+        <LangSwitch className="shrink-0 text-xs" />
       </div>
 
       <div className="border-b border-elfia-line bg-elfia-cream/95 backdrop-blur">
         {/* ---- phone: wordmark · search · cart ---- */}
         <div className="flex h-14 items-center gap-2.5 px-4 lg:hidden">
-          <Link href="/" aria-label="ELFIA home" className="flex max-w-[40%] shrink flex-col items-center gap-1 overflow-hidden">
+          <Link href="/" aria-label={t("ELFIA, halaman utama", "ELFIA home")} className="flex max-w-[40%] shrink flex-col items-center gap-1 overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.png" alt="ELFIA" className="h-5 w-auto" />
             {/* The CEO, 25-08: the line under the logo is the brand promise,
                 not "Official Store" — and it must be SET like the footer's:
                 italic, deep rose, sentence case. Same three classes as
                 SiteFooter below, scaled for the phone bar. */}
-            <span className="display text-[10px] !leading-none whitespace-nowrap text-elfia-deep">
-              {STORE.tagline}
+            <span className="display text-center text-[10px] !leading-none whitespace-nowrap text-elfia-deep">
+              {t(STORE.tagline)}
             </span>
           </Link>
           <SearchBox compact />
-          <Link href="/cart" aria-label={`Cart, ${count} item${count === 1 ? "" : "s"}`}
+          <Link href="/cart" aria-label={cartLabel}
             className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-elfia-ink">
             <Icon name="cart" size={21} />
             <Badge n={count} />
@@ -169,7 +178,7 @@ export function SiteHeader() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.png" alt="ELFIA" className="h-6 w-auto" />
             <span className="display text-[13px] !leading-none whitespace-nowrap text-elfia-deep">
-              {STORE.tagline}
+              {t(STORE.tagline)}
             </span>
           </Link>
 
@@ -177,26 +186,26 @@ export function SiteHeader() {
             {NAV_LINKS.map((l) => (
               <Link key={l.href} href={l.href}
                 className={`transition-colors ${active(l.href) ? "font-semibold text-elfia-deep" : "text-elfia-body hover:text-elfia-deep"}`}>
-                {l.label}
+                {t(l.label)}
               </Link>
             ))}
           </nav>
 
           <div className="ml-auto flex min-w-0 items-center gap-2 xl:gap-3">
             <SearchBox />
-            <Link href="/wishlist" aria-label={`Wishlist, ${wishes.length} saved`}
+            <Link href="/wishlist" aria-label={t(`Kegemaran, ${wishes.length} disimpan`, `Wishlist, ${wishes.length} saved`)}
               className="relative flex h-10 w-10 items-center justify-center rounded-full text-elfia-ink hover:bg-elfia-veil">
               <Icon name="heart" size={20} />
               <Badge n={wishes.length} />
             </Link>
-            <Link href="/account" aria-label="Your account"
+            <Link href="/account" aria-label={t("Akaun anda", "Your account")}
               className="flex h-10 w-10 items-center justify-center rounded-full text-elfia-ink hover:bg-elfia-veil">
               <Icon name="user" size={20} />
             </Link>
-            <Link href="/cart" aria-label={`Cart, ${count} item${count === 1 ? "" : "s"}`}
+            <Link href="/cart" aria-label={cartLabel}
               className="relative inline-flex h-10 items-center gap-2 bg-elfia-deep pr-5 pl-4 text-sm font-semibold text-white transition-colors hover:bg-elfia-deeper">
               <Icon name="cart" size={18} />
-              Cart{count > 0 && <span className="tabular-nums">({count})</span>}
+              {t("Troli", "Cart")}{count > 0 && <span className="tabular-nums">({count})</span>}
             </Link>
           </div>
         </div>
@@ -214,6 +223,7 @@ export function SiteHeader() {
 export function BottomTabBar() {
   const path = usePathname();
   const wishes = useWishlist();
+  const { t } = useLang();
   const ref = useRef<HTMLElement | null>(null);
   const ICONS: Record<string, IconName> = {
     home: "home", shop: "bag", categories: "grid", wishlist: "heart", account: "user",
@@ -255,10 +265,10 @@ export function BottomTabBar() {
      backdrop-filter on a FIXED element badly while the page is scrolling,
      which is the smear the CEO caught in her screenshot. */
   return (
-    <nav ref={ref} aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-elfia-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav ref={ref} aria-label={t("Menu utama", "Main")} className="fixed inset-x-0 bottom-0 z-40 border-t border-elfia-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
       <div className="flex">
-        {TABS.map((t) => {
-          const on = isActive(t.href);
+        {TABS.map((tab) => {
+          const on = isActive(tab.href);
           return (
             /* v1.10.1 — min-w-0 is the whole fix for the CEO's "seem like
                offset". `flex-1` alone will NOT shrink an item below the
@@ -267,13 +277,13 @@ export function BottomTabBar() {
                few pixels, one stray swipe moved everything left, and the
                shop looked broken. min-w-0 + truncate lets the labels give
                way instead of pushing the layout out of the screen. */
-            <Link key={t.key} href={t.href} aria-current={on ? "page" : undefined}
+            <Link key={tab.key} href={tab.href} aria-current={on ? "page" : undefined}
               className={`flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 py-2.5 ${on ? "text-elfia-deep" : "text-elfia-muted"}`}>
               <span className="relative">
-                <Icon name={ICONS[t.key] ?? "home"} size={21} strokeWidth={on ? 2 : 1.6} />
-                {t.key === "wishlist" && <Badge n={wishes.length} />}
+                <Icon name={ICONS[tab.key] ?? "home"} size={21} strokeWidth={on ? 2 : 1.6} />
+                {tab.key === "wishlist" && <Badge n={wishes.length} />}
               </span>
-              <span className={`w-full truncate text-center text-[10px] ${on ? "font-semibold" : ""}`}>{t.label}</span>
+              <span className={`w-full truncate text-center text-[10px] ${on ? "font-semibold" : ""}`}>{t(tab.label)}</span>
             </Link>
           );
         })}
@@ -300,6 +310,7 @@ export function BottomTabBar() {
  */
 export function ScrollTopButton() {
   const [show, setShow] = useState(false);
+  const { t } = useLang();
   const stacked = hasWhatsApp(useStoreConfig());
   useEffect(() => {
     const onScroll = () => setShow(window.scrollY > 600);
@@ -308,7 +319,7 @@ export function ScrollTopButton() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   return (
-    <button type="button" aria-label="Back to top" aria-hidden={!show} tabIndex={show ? 0 : -1}
+    <button type="button" aria-label={t("Kembali ke atas", "Back to top")} aria-hidden={!show} tabIndex={show ? 0 : -1}
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
       style={{ height: "var(--elfia-fab)", width: "var(--elfia-fab)" }}
       className={`fixed right-4 z-30 flex items-center justify-center rounded-full border border-elfia-line bg-white text-elfia-deep shadow-lg shadow-elfia-deep/10 transition-all duration-200 hover:bg-elfia-veil lg:right-6 ${
@@ -326,12 +337,13 @@ export function ScrollTopButton() {
     (see hasWhatsApp above). It keeps the lower slot; the back-to-top button
     stacks on it. */
 export function WhatsAppButton() {
+  const { t } = useLang();
   const config = useStoreConfig();
   if (!hasWhatsApp(config)) return null;
   const digits = config!.whatsapp_digits;
   return (
-    <a href={waLink(digits, "Hi ELFIA! I have a question about an order.")}
-      target="_blank" rel="noopener noreferrer" aria-label="Chat with ELFIA on WhatsApp"
+    <a href={waLink(digits, t("Hai ELFIA! Saya ada soalan tentang pesanan.", "Hi ELFIA! I have a question about an order."))}
+      target="_blank" rel="noopener noreferrer" aria-label={t("WhatsApp ELFIA", "Chat with ELFIA on WhatsApp")}
       /* v1.13.0 — the same --elfia-fab as the back-to-top button above it.
          The CEO asked for them to match, and bottom-tabbar-2 stacks by that
          same token, so the gap between them stays right on its own. */
@@ -381,26 +393,27 @@ export { OPERATOR_LINE };
    already in those. Centred, so the floating buttons at the bottom right
    stay clear of the words on a laptop. */
 const FOOTER_LINKS = [
-  { href: "/about", label: "About us" },
-  { href: "/contact", label: "Contact us" },
-  { href: "/track", label: "Track my order" },
-  { href: "/shipping", label: "Shipping" },
-  { href: "/refund", label: "Refunds" },
-  { href: "/terms", label: "Terms" },
-  { href: "/privacy", label: "Privacy" },
+  { href: "/about", label: { ms: "Tentang kami", en: "About us" } },
+  { href: "/contact", label: { ms: "Hubungi kami", en: "Contact us" } },
+  { href: "/track", label: { ms: "Jejak pesanan", en: "Track my order" } },
+  { href: "/shipping", label: { ms: "Penghantaran", en: "Shipping" } },
+  { href: "/refund", label: { ms: "Bayaran balik", en: "Refunds" } },
+  { href: "/terms", label: { ms: "Terma", en: "Terms" } },
+  { href: "/privacy", label: { ms: "Privasi", en: "Privacy" } },
 ] as const;
 
 export function SiteFooter() {
+  const { t } = useLang();
   const link = "py-1 font-medium text-white/90 hover:text-white hover:underline";
   return (
     <footer className="mt-12 bg-elfia-deep px-5 py-7 text-center lg:mt-16 lg:px-10">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/logo.png" alt="ELFIA" className="mx-auto h-6 w-auto brightness-0 invert" />
-      <p className="display mt-1.5 text-xl leading-tight text-white">{STORE.tagline}</p>
-      <nav aria-label="Footer" className="mx-auto mt-3 flex max-w-[18rem] flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm sm:max-w-md lg:max-w-none lg:gap-x-7">
+      <p className="display mt-1.5 text-xl leading-tight text-white">{t(STORE.tagline)}</p>
+      <nav aria-label={t("Menu bawah", "Footer")} className="mx-auto mt-3 flex max-w-[18rem] flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm sm:max-w-md lg:max-w-none lg:gap-x-7">
         {/* The phone's tab bar has no room for the catalog, so it is here. */}
-        <Link href="/catalog" className={`${link} lg:hidden`}>Catalog</Link>
-        {FOOTER_LINKS.map((l) => <Link key={l.href} href={l.href} className={link}>{l.label}</Link>)}
+        <Link href="/catalog" className={`${link} lg:hidden`}>{t("Katalog", "Catalog")}</Link>
+        {FOOTER_LINKS.map((l) => <Link key={l.href} href={l.href} className={link}>{t(l.label)}</Link>)}
       </nav>
       {/* Narrow on a phone: the floating buttons sit over the bottom right. */}
       <p className="mx-auto mt-4 max-w-[15rem] text-xs leading-relaxed text-white/75 sm:max-w-md lg:max-w-none">

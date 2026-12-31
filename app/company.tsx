@@ -8,6 +8,7 @@
 import { btnClass, waLink } from "@/lib/config";
 
 import { OPERATOR_LINE } from "./chrome";
+import { useLang } from "./lang";
 import { Wait, useShop } from "./policy";
 
 const [business = "", registration = ""] = OPERATOR_LINE.replace(/^.*operated by /, "").split(" \u00b7 ");
@@ -36,33 +37,35 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function CompanyDetails() {
+  const { t } = useLang();
   const digits = useWhatsApp();
   const link = "font-semibold text-elfia-deep underline underline-offset-4";
   return (
     <dl className="divide-y divide-elfia-line border-y border-elfia-line">
-      <Row label="Business name">{business}</Row>
-      <Row label="Registration number">{registration}</Row>
-      <Row label="Brand">ELFIA</Row>
+      <Row label={t("Nama perniagaan", "Business name")}>{business}</Row>
+      <Row label={t("Nombor pendaftaran", "Registration number")}>{registration}</Row>
+      <Row label={t("Jenama", "Brand")}>ELFIA</Row>
       <Row label="WhatsApp">
         {digits === undefined ? <Wait width="w-36" />
-          : digits ? <a className={link} rel="noopener noreferrer" target="_blank" href={waLink(digits, "Hi ELFIA! ")}>{pretty(digits)}</a>
-          : "Use the WhatsApp button on this page"}
+          : digits ? <a className={link} rel="noopener noreferrer" target="_blank" href={waLink(digits, t("Hai ELFIA! ", "Hi ELFIA! "))}>{pretty(digits)}</a>
+          : t("Guna butang WhatsApp di halaman ini", "Use the WhatsApp button on this page")}
       </Row>
-      <Row label="Office address">
+      <Row label={t("Alamat pejabat", "Office address")}>
         <address className="not-italic">{ADDRESS.map((l) => <span key={l} className="block">{l}</span>)}</address>
-        <a className={`mt-1.5 inline-block ${link}`} rel="noopener noreferrer" target="_blank" href={MAP}>Open in Google Maps</a>
+        <a className={`mt-1.5 inline-block ${link}`} rel="noopener noreferrer" target="_blank" href={MAP}>{t("Buka di Google Maps", "Open in Google Maps")}</a>
       </Row>
     </dl>
   );
 }
 
 export function WhatsAppCta() {
+  const { t } = useLang();
   const digits = useWhatsApp();
   if (digits === undefined) return <span className="block h-12 w-full animate-pulse bg-elfia-blush/70 sm:w-64" aria-hidden />;
   if (!digits) return null;
   return (
-    <a className={`${btnClass} w-full sm:w-64`} rel="noopener noreferrer" target="_blank" href={waLink(digits, "Hi ELFIA! I have a question.")}>
-      WhatsApp us
+    <a className={`${btnClass} w-full sm:w-64`} rel="noopener noreferrer" target="_blank" href={waLink(digits, t("Hai ELFIA! Saya ada soalan.", "Hi ELFIA! I have a question."))}>
+      {t("WhatsApp kami", "WhatsApp us")}
     </a>
   );
 }

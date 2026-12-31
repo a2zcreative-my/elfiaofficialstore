@@ -39,6 +39,7 @@ import {
 } from "@/lib/config";
 
 import { useStoreConfig } from "./chrome";
+import { useLang } from "./lang";
 import {
   AddOns, ArrowRight, FreeDelivery, OrderBox, OrderLines, OrderLinesSkeleton, PlusIcon, RemoveAll, Sheet, Tile, orderOf, pieceWord, useCart,
   type Order,
@@ -55,13 +56,14 @@ const onePrice = (items: Product[]): boolean =>
 
 /** What a shelf says beside its name: its one price, or where prices start. */
 function PriceNote({ items }: { items: Product[] }) {
+  const { t } = useLang();
   const first = items[0]!;
   const was = comparePrice(first);
   return (
     <p className="shrink-0 text-sm text-elfia-body">
       {onePrice(items) ? (
-        <><span className="font-semibold text-elfia-deep">{fmtRM(first.price_cents)}</span> each{was && <s className="ml-1.5 text-elfia-muted">{fmtRM(was)}</s>}</>
-      ) : <>From {fmtRM(Math.min(...items.map((p) => p.price_cents)))}</>}
+        <>{t(<><span className="font-semibold text-elfia-deep">{fmtRM(first.price_cents)}</span>/helai</>, <><span className="font-semibold text-elfia-deep">{fmtRM(first.price_cents)}</span> each</>)}{was && <s className="ml-1.5 text-elfia-muted">{fmtRM(was)}</s>}</>
+      ) : t(`Dari ${fmtRM(Math.min(...items.map((p) => p.price_cents)))}`, `From ${fmtRM(Math.min(...items.map((p) => p.price_cents)))}`)}
     </p>
   );
 }
@@ -76,12 +78,13 @@ function OrderBody({ order, products, loading, onKeepAdding, pad, band }: {
   /** What the add-ons stand on. */
   band: string;
 }) {
+  const { t } = useLang();
   const { lines } = useCart();
   if (loading && lines.length > 0) return <div className={pad}><OrderLinesSkeleton n={lines.length} /></div>;
   if (order.rows.length === 0) {
     return (
       <p className={`${pad} py-8 text-center text-sm text-elfia-muted`}>
-        Nothing picked yet. Tap a shade to add it.
+        {t("Belum ada pilihan. Tekan warna untuk tambah.", "Nothing picked yet. Tap a shade to add it.")}
       </p>
     );
   }
@@ -91,7 +94,7 @@ function OrderBody({ order, products, loading, onKeepAdding, pad, band }: {
         <OrderLines rows={order.rows} />
         <div className="flex items-center justify-between gap-4 border-t border-elfia-line pt-1 pb-1">
           {onKeepAdding
-            ? <button type="button" onClick={onKeepAdding} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-elfia-ink">Keep adding <PlusIcon /></button>
+            ? <button type="button" onClick={onKeepAdding} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-elfia-ink">{t("Tambah lagi", "Keep adding")} <PlusIcon /></button>
             : <span />}
           <RemoveAll />
         </div>
@@ -108,24 +111,25 @@ function OrderBody({ order, products, loading, onKeepAdding, pad, band }: {
 function OrderFoot({ order, config, strip = false, pad }: {
   order: Order; config: StoreConfig | null; strip?: boolean; pad: string;
 }) {
+  const { t } = useLang();
   if (order.rows.length === 0) return null;
   return (
     <div className="border-t border-elfia-line bg-white">
       {strip && <FreeDelivery order={order} config={config} priced strip />}
       <div className={`flex items-center justify-between gap-4 ${pad} py-3`}>
         <div className="min-w-0">
-          <p className="text-xs text-elfia-muted">Subtotal ({pieceWord(order.pieces)})</p>
+          <p className="text-xs text-elfia-muted">{t(`Jumlah kecil (${pieceWord(order.pieces, t)})`, `Subtotal (${pieceWord(order.pieces, t)})`)}</p>
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-xl font-bold text-elfia-ink tabular-nums">{fmtRM(order.subtotal)}</span>
             {order.shipping !== null && (
               <span className={`text-xs ${order.shipping === 0 ? "font-medium text-emerald-700" : "text-elfia-muted"}`}>
-                {order.shipping === 0 ? "Free delivery" : `+ ${fmtRM(order.shipping)} delivery`}
+                {order.shipping === 0 ? t("Penghantaran percuma", "Free delivery") : t(`+ ${fmtRM(order.shipping)} penghantaran`, `+ ${fmtRM(order.shipping)} delivery`)}
               </span>
             )}
           </p>
         </div>
         <Link href="/checkout" className="inline-flex h-12 shrink-0 items-center gap-2 rounded-[10px] bg-elfia-deep px-5 text-[15px] font-semibold text-white transition-colors hover:bg-elfia-deeper">
-          Checkout <ArrowRight />
+          {t("Teruskan", "Checkout")} <ArrowRight />
         </Link>
       </div>
     </div>
@@ -138,6 +142,7 @@ function OrderFoot({ order, config, strip = false, pad }: {
 function OrderBar({ order, config, onOpen }: {
   order: Order; config: StoreConfig | null; onOpen: () => void;
 }) {
+  const { t } = useLang();
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = ref.current, root = document.documentElement.style;
@@ -153,19 +158,20 @@ function OrderBar({ order, config, onOpen }: {
     <div ref={ref} className="above-tabbar fixed inset-x-0 z-30 border-t border-elfia-line bg-white lg:hidden">
       {offer && (
         <p className="bg-elfia-veil px-4 py-1.5 text-center text-xs text-elfia-body">
-          {order.pieces === 0 ? <>Free delivery from {fmtRM(config.free_above_cents)}</>
-            : order.toFree === 0 ? <span className="font-semibold text-emerald-700">Delivery is on us</span>
-            : <>Add <span className="font-bold text-elfia-deep">{fmtRM(order.toFree)}</span> more for free delivery</>}
+          {order.pieces === 0 ? t(`Penghantaran percuma dari ${fmtRM(config.free_above_cents)}`, `Free delivery from ${fmtRM(config.free_above_cents)}`)
+            : order.toFree === 0 ? <span className="font-semibold text-emerald-700">{t("Penghantaran kami tanggung", "Delivery is on us")}</span>
+            : t(<>Tambah <span className="font-bold text-elfia-deep">{fmtRM(order.toFree)}</span> lagi untuk penghantaran percuma</>,
+              <>Add <span className="font-bold text-elfia-deep">{fmtRM(order.toFree)}</span> more for free delivery</>)}
         </p>
       )}
       <div className="flex items-center gap-3.5 px-4 py-2.5">
         <OrderBox pieces={order.pieces} />
         <div className="min-w-0 flex-1" aria-live="polite">
           {order.pieces === 0 ? (
-            <p className="text-sm text-elfia-muted">Nothing picked yet</p>
+            <p className="text-sm text-elfia-muted">{t("Belum ada pilihan", "Nothing picked yet")}</p>
           ) : (
             <>
-              <p className="text-xs text-elfia-muted">{pieceWord(order.pieces)}</p>
+              <p className="text-xs text-elfia-muted">{pieceWord(order.pieces, t)}</p>
               <p className="display text-[1.65rem] leading-none text-elfia-ink tabular-nums">{fmtRM(order.subtotal)}</p>
             </>
           )}
@@ -173,7 +179,7 @@ function OrderBar({ order, config, onOpen }: {
         {order.pieces > 0 && (
           <button type="button" onClick={onOpen}
             className="inline-flex h-12 shrink-0 items-center bg-elfia-deep px-5 text-sm font-semibold text-white hover:bg-elfia-deeper">
-            View order
+            {t("Lihat troli", "View order")}
           </button>
         )}
       </div>
@@ -183,6 +189,7 @@ function OrderBar({ order, config, onOpen }: {
 
 /** `showOrder`: on a phone, start with the order open (/cart). */
 export default function OrderPage({ showOrder = false }: { showOrder?: boolean }) {
+  const { t } = useLang();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -226,9 +233,9 @@ export default function OrderPage({ showOrder = false }: { showOrder?: boolean }
       <div className="mx-auto w-full max-w-shop lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-12">
         <div>
           <p className="text-[11px] font-medium tracking-[0.14em] text-elfia-body uppercase">
-            Tap a shade to add, tap its name to read details
+            {t("Tekan warna untuk tambah, tekan nama untuk lihat butiran", "Tap a shade to add, tap its name to read details")}
           </p>
-          <h1 className="mt-1.5 text-elfia-ink">Quick order</h1>
+          <h1 className="mt-1.5 text-elfia-ink">{t("Pesanan pantas", "Quick order")}</h1>
 
           {/* Skeleton until the first fetch lands, on the same grid and in the
               same shape as the shades, so nothing moves when they arrive. */}
@@ -261,10 +268,10 @@ export default function OrderPage({ showOrder = false }: { showOrder?: boolean }
 
           {/* The add-ons have a shelf of their own, set apart from the shades. */}
           {extras.length > 0 && (
-            <section className="mt-10 bg-elfia-veil px-4 pt-5 pb-6 sm:px-6" aria-label="Add-ons">
+            <section className="mt-10 bg-elfia-veil px-4 pt-5 pb-6 sm:px-6" aria-label={t("Tambahan", "Add-ons")}>
               <div className="flex items-baseline justify-between gap-3 border-b border-elfia-line pb-2">
-                <h2 className="text-elfia-ink">Add a little extra</h2>
-                <p className="shrink-0 text-sm text-elfia-body">Same parcel</p>
+                <h2 className="text-elfia-ink">{t("Tambah sedikit lagi", "Add a little extra")}</h2>
+                <p className="shrink-0 text-sm text-elfia-body">{t("Bungkusan sama", "Same parcel")}</p>
               </div>
               <div className={`mt-5 ${GRID}`}>
                 {extras.map((p) => <Tile key={p.id} p={p} qty={qtyOf(p.id)} ground="veil" />)}
@@ -274,7 +281,8 @@ export default function OrderPage({ showOrder = false }: { showOrder?: boolean }
 
           {products !== null && shelves.length === 0 && extras.length === 0 && (
             <p className="mt-10 text-sm text-elfia-muted">
-              Nothing to order just now. New shades land here first, so please look in again soon.
+              {t("Belum ada apa-apa untuk dipesan sekarang. Warna baharu akan muncul di sini dahulu, jadi sila jenguk lagi nanti.",
+                "Nothing to order just now. New shades land here first, so please look in again soon.")}
             </p>
           )}
           {!loading && <BuyingFacts config={config} className="mt-12" />}
@@ -282,14 +290,14 @@ export default function OrderPage({ showOrder = false }: { showOrder?: boolean }
 
         {/* ---- desktop: the order stands beside the shades ---- */}
         {/* It ends above the chat button, which would otherwise sit on Checkout. */}
-        <aside className="receipt-wrap hidden lg:sticky lg:top-32 lg:block" aria-label="Your order">
+        <aside className="receipt-wrap hidden lg:sticky lg:top-32 lg:block" aria-label={t("Pesanan anda", "Your order")}>
           <div className="receipt receipt-top flex max-h-[calc(100dvh-16.5rem)] flex-col">
             <div className="flex shrink-0 items-center gap-3.5 px-6 pt-7 pb-4">
               <OrderBox pieces={order.pieces} />
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                <span className="display text-[1.75rem] leading-none text-elfia-ink">Your order</span>
+                <span className="display text-[1.75rem] leading-none text-elfia-ink">{t("Pesanan anda", "Your order")}</span>
                 {loading ? <Skel className="h-3.5 w-14" />
-                  : <span className="text-sm text-elfia-muted">· {order.pieces === 0 ? "nothing picked yet" : pieceWord(order.pieces)}</span>}
+                  : <span className="text-sm text-elfia-muted">· {order.pieces === 0 ? t("belum ada pilihan", "nothing picked yet") : pieceWord(order.pieces, t)}</span>}
               </div>
             </div>
             <FreeDelivery order={order} config={config} priced={products !== null} strip className="shrink-0" />
@@ -303,7 +311,7 @@ export default function OrderPage({ showOrder = false }: { showOrder?: boolean }
 
       {/* ---- phone: the box above the tabs, the order in a sheet ---- */}
       <OrderBar order={order} config={config} onOpen={() => setOpen(true)} />
-      <Sheet open={open} onClose={close} title="Your order" note={loading ? undefined : pieceWord(order.pieces)}
+      <Sheet open={open} onClose={close} title={t("Pesanan anda", "Your order")} note={loading ? undefined : pieceWord(order.pieces, t)}
         footer={<OrderFoot order={order} config={config} strip pad="px-5" />}>
         <OrderBody order={order} products={all} loading={loading} onKeepAdding={close} pad="px-5" band="bg-elfia-cream" />
       </Sheet>

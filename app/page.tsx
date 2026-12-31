@@ -34,6 +34,7 @@ import {
 } from "@/lib/config";
 
 import { useStoreConfig } from "./chrome";
+import { useLang } from "./lang";
 import { BuyingFacts, CardSkeleton, Icon, Photo, ProductCard, SectionHeader, Skel, SkelText, useDataRefresh } from "./ui";
 
 interface Slide {
@@ -76,6 +77,7 @@ function takeEarly(): Promise<ProductList> | undefined {
 }
 
 function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number }) {
+  const { t } = useLang();
   const [idx, setIdx] = useState(0);
   const paused = useRef(false);
   /* v1.11.0 — the room reserved above the banner is a fraction of the
@@ -98,10 +100,10 @@ function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number
 
   useEffect(() => {
     if (slides.length <= 1) return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       if (!paused.current) setIdx((i) => (i + 1) % slides.length);
     }, 5000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [slides.length]);
 
   if (slides.length === 0) return null;
@@ -188,7 +190,7 @@ function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number
                 <p className="text-2xl leading-tight font-bold text-white drop-shadow-sm sm:text-4xl">{s.title}</p>
                 <p className="mt-1.5 text-sm text-white/85 sm:text-base">{s.subtitle}</p>
                 <span className="mt-4 inline-flex h-10 items-center rounded-full bg-white px-5 text-xs font-semibold text-elfia-deep sm:text-sm">
-                  {s.href ? "View this shade" : "Shop now"}
+                  {s.href ? t("Lihat warna ini", "View this shade") : t("Beli sekarang", "Shop now")}
                 </span>
               </div>
 
@@ -219,19 +221,19 @@ function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number
       </div>
       {slides.length > 1 && (
         <>
-          <button type="button" aria-label="Previous slide"
+          <button type="button" aria-label={t("Slaid sebelumnya", "Previous slide")}
             className="absolute top-1/2 left-3 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-elfia-deep transition-opacity hover:bg-white sm:flex sm:opacity-0 sm:group-hover/car:opacity-100"
             onClick={() => setIdx((i) => (i - 1 + slides.length) % slides.length)}>
             <Icon name="chevron" size={16} strokeWidth={2} className="rotate-180" />
           </button>
-          <button type="button" aria-label="Next slide"
+          <button type="button" aria-label={t("Slaid seterusnya", "Next slide")}
             className="absolute top-1/2 right-3 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-elfia-deep transition-opacity hover:bg-white sm:flex sm:opacity-0 sm:group-hover/car:opacity-100"
             onClick={() => setIdx((i) => (i + 1) % slides.length)}>
             <Icon name="chevron" size={16} strokeWidth={2} />
           </button>
           <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
             {slides.map((_, i) => (
-              <button key={i} type="button" aria-label={`Slide ${i + 1}`}
+              <button key={i} type="button" aria-label={t(`Slaid ${i + 1}`, `Slide ${i + 1}`)}
                 className={`h-1.5 rounded-full transition-all ${i === idx ? "w-6 bg-white" : "w-1.5 bg-white/50"}`}
                 onClick={() => setIdx(i)} />
             ))}
@@ -248,8 +250,9 @@ function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number
     never letter by letter: that would lose the kerning, and a screen reader
     would spell it out. It is all CSS, so it starts before the page's code does. */
 function Tagline({ pass = 0 }: { pass?: number }) {
-  const [first, ...rest] = STORE.tagline.split(", ");
-  if (rest.length === 0) return <>{STORE.tagline}</>;
+  const { t } = useLang();
+  const [first, ...rest] = t(STORE.tagline).split(", ");
+  if (rest.length === 0) return <>{t(STORE.tagline)}</>;
   return (
     <>
       <span className="tagline-line">{first},</span>{" "}
@@ -266,6 +269,7 @@ function Tagline({ pass = 0 }: { pass?: number }) {
     pointing at or tabbing through them, and stop for good once a shade is
     picked, paused, or the device asks for less motion. */
 function Hero({ shades, from }: { shades: Product[] | null; from: { label: string; cents: number }[] | null }) {
+  const { lang, t } = useLang();
   const [idx, setIdx] = useState(0);
   const [auto, setAuto] = useState(true);
   /* The first photo is simply there; only the ones that take its place fade in.
@@ -277,11 +281,14 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
   const n = shades?.length ?? 0;
   useEffect(() => {
     if (n < 2 || !auto || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => { if (!held.current) { setPass((x) => x + 1); setIdx((i) => (i + 1) % n); } }, 6000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => { if (!held.current) { setPass((x) => x + 1); setIdx((i) => (i + 1) % n); } }, 6000);
+    return () => clearInterval(timer);
   }, [n, auto]);
   const p = n ? shades![idx % n]! : null;
-  const lines = (from ?? []).map((f) => `${f.label} from ${fmtRM(f.cents).replace(" ", "\u00a0")}`);
+  const lines = (from ?? []).map((f) => {
+    const price = fmtRM(f.cents).replace(" ", "\u00a0");
+    return t(`${f.label} dari ${price}`, `${f.label} from ${price}`);
+  });
 
   return (
     <section className="relative overflow-hidden bg-elfia-blush bg-cover bg-center" style={{ backgroundImage: "url(/brand/satin.webp)" }}
@@ -289,19 +296,20 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
       onFocus={() => { held.current = true; }} onBlur={() => { held.current = false; }}>
       <div className="mx-auto grid w-full max-w-shop grid-cols-1 px-5 sm:px-6 lg:min-h-[36rem] lg:grid-cols-2 lg:px-10 xl:min-h-[40rem]">
         <div className="relative z-10 pt-9 pb-5 lg:self-center lg:py-14">
-          <h1 className="!text-[clamp(3.25rem,7.2vw,7rem)] !leading-[0.95] text-elfia-ink"><Tagline pass={pass} /></h1>
+          {/* The longer Bahasa Malaysia line is set smaller, to stay on two lines. */}
+          <h1 className={`${lang === "en" ? "!text-[clamp(3.25rem,7.2vw,7rem)]" : "!text-[min(9.4vw,3.25rem)] lg:!text-[min(4.2vw,4.25rem)]"} !leading-[0.95] text-elfia-ink`}><Tagline pass={pass} /></h1>
           {/* Two lines, as tall as the text: one line made the photo jump on a phone. */}
           {from === null ? <SkelText lines={2} className="mt-5 flex h-[3.1rem] w-64 max-w-full flex-col justify-around space-y-0" /> : (
             <p className="mt-5 max-w-[24rem] text-lg leading-snug text-elfia-ink">
-              {lines.length > 0 ? `${lines.join(". ")}. ` : ""}Order direct from ELFIA.
+              {lines.length > 0 ? `${lines.join(". ")}. ` : ""}{t("Pesan terus daripada ELFIA.", "Order direct from ELFIA.")}
             </p>
           )}
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link href="/shop" className="inline-flex h-14 items-center bg-elfia-deep px-8 text-base font-semibold text-white transition-colors hover:bg-elfia-deeper">
-              Shop all shades
+              {t("Lihat semua warna", "Shop all shades")}
             </Link>
             <Link href="/catalog" className="inline-flex h-12 items-center text-base font-semibold text-elfia-deep underline underline-offset-4">
-              See the catalog
+              {t("Lihat katalog", "See the catalog")}
             </Link>
           </div>
         </div>
@@ -313,7 +321,7 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
           <script dangerouslySetInnerHTML={{ __html: EARLY }} />
           {shades === null && <Skel className="hero-wait absolute bottom-0 left-1/2 h-3/4 w-1/2 -translate-x-1/2" />}
           {p && (
-            <Link href={`/p?id=${p.id}`} aria-label={`See ${splitName(p.name).shade}, ${fmtRM(p.price_cents)}`} className="absolute inset-0 block">
+            <Link href={`/p?id=${p.id}`} aria-label={t(`Lihat ${splitName(p.name).shade}, ${fmtRM(p.price_cents)}`, `See ${splitName(p.name).shade}, ${fmtRM(p.price_cents)}`)} className="absolute inset-0 block">
               <Photo key={p.id} k={p.image_key!} alt="" eager sizes="(min-width: 1024px) 45vw, 100vw"
                 onLoad={(img) => { setReady(true); if (!moved) rememberHero(img); }}
                 className={`${moved ? "animate-reveal " : ""}absolute inset-0 h-full w-full object-contain object-bottom`} />
@@ -328,7 +336,7 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
               {n > 1 && (
                 <button type="button" onClick={() => { setAuto(false); setPass((x) => x + 1); setIdx((i) => (i + 1) % n); }}
                   className="flex h-12 items-center gap-1 bg-white px-4 text-sm font-semibold text-elfia-deep hover:bg-elfia-veil">
-                  Next shade <Icon name="chevron" size={16} strokeWidth={2} />
+                  {t("Seterusnya", "Next shade")} <Icon name="chevron" size={16} strokeWidth={2} />
                 </button>
               )}
             </div>
@@ -364,6 +372,7 @@ function ProductRail({ items }: { items: Product[] }) {
 }
 
 export default function Home() {
+  const { t } = useLang();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [portalSlides, setPortalSlides] = useState<PortalSlide[]>([]);
   const [tab, setTab] = useState<string>("all");
@@ -417,7 +426,7 @@ export default function Home() {
       .map((p) => ({
         image: imageUrl(p.image_key),
         title: splitName(p.name).shade,
-        subtitle: `${fmtRM(p.price_cents)} — shop now`,
+        subtitle: t(`${fmtRM(p.price_cents)} — beli sekarang`, `${fmtRM(p.price_cents)} — shop now`),
         href: `/p?id=${p.id}`,
       })),
   ];
@@ -467,11 +476,11 @@ export default function Home() {
         <div className="mx-auto w-full max-w-shop">
           {/* the shades, straight after the hero */}
           <section className="scroll-mt-28 pt-12 sm:pt-16" id="shop">
-            <SectionHeader title="Find your shade" href="/shop" />
+            <SectionHeader title={t("Cari warna anda", "Find your shade")} href="/shop" />
             {/* The collection tabs (v0.2.0): the coarse Bawal / Shawl split,
                 while /shop does the finer filtering and sorting. */}
             <div className="flex flex-wrap gap-6" data-testid="category-tabs">
-              {[{ key: "all", label: "All" }, ...chips].map((c) => (
+              {[{ key: "all", label: t("Semua", "All") }, ...chips].map((c) => (
                 <button key={c.key} type="button" aria-pressed={tab === c.key}
                   className={`h-11 border-b-2 text-[15px] transition-colors ${
                     tab === c.key ? "border-elfia-deep font-semibold text-elfia-deep" : "border-transparent font-medium text-elfia-muted hover:text-elfia-deep"}`}
@@ -487,12 +496,13 @@ export default function Home() {
                 : shown.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} />)}
             </div>
             {products !== null && shown.length === 0 && (
-              <p className="mt-10 text-elfia-body">Nothing to buy here right now. Please check back after the next live.</p>
+              <p className="mt-10 text-elfia-body">{t("Tiada apa-apa untuk dibeli di sini buat masa ini. Sila jenguk semula selepas live akan datang.", "Nothing to buy here right now. Please check back after the next live.")}</p>
             )}
             {shown.length > 8 && (
               <Link href={tab === "all" ? "/shop" : `/shop?c=${encodeURIComponent(tab)}`}
                 className="mt-10 flex h-14 items-center justify-center border border-elfia-deep text-base font-semibold text-elfia-deep transition-colors hover:bg-elfia-deep hover:text-white sm:mx-auto sm:w-80">
-                See all {tab === "all" ? all.length : all.filter(inTab).length} shades
+                {t(`Lihat semua ${tab === "all" ? all.length : all.filter(inTab).length} warna`,
+                  `See all ${tab === "all" ? all.length : all.filter(inTab).length} shades`)}
               </Link>
             )}
           </section>
@@ -500,7 +510,7 @@ export default function Home() {
       </div>
 
       {/* what a buyer wants to know, on the catalogue's mauve */}
-      <section className="bg-elfia-mauve/45 px-4 py-10 sm:px-6 lg:px-10" aria-label="Delivery, payment and returns">
+      <section className="bg-elfia-mauve/45 px-4 py-10 sm:px-6 lg:px-10" aria-label={t("Penghantaran, bayaran dan pemulangan", "Delivery, payment and returns")}>
         <BuyingFacts config={config} className="mx-auto w-full max-w-shop md:grid-cols-3" />
       </section>
 
@@ -508,7 +518,7 @@ export default function Home() {
         <div className="mx-auto w-full max-w-shop">
           {groups.length > 0 && (
             <section className="pt-14">
-              <SectionHeader title="Shop by collection" href="/categories" />
+              <SectionHeader title={t("Beli ikut koleksi", "Shop by collection")} href="/categories" />
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {groups.map(({ g, items }, n) => {
                   /* A different face on each tile: Exclusive overlaps the others. */
@@ -519,7 +529,7 @@ export default function Home() {
                       className="group relative flex h-44 items-center overflow-hidden bg-elfia-blush pl-5 sm:h-60">
                       <span className="relative z-10 max-w-[55%]">
                         <span className="display block text-3xl text-elfia-ink group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4">{g.label}</span>
-                        <span className="mt-1 block text-[15px] text-elfia-body">{items.length} shade{items.length === 1 ? "" : "s"}</span>
+                        <span className="mt-1 block text-[15px] text-elfia-body">{t(`${items.length} warna`, `${items.length} shade${items.length === 1 ? "" : "s"}`)}</span>
                       </span>
                       <span className="absolute top-1/2 right-[-6%] aspect-square h-[88%] -translate-y-1/2 rounded-full bg-elfia-mauve" />
                       {face && <Photo k={face.image_key!} alt="" sizes="240px" className="absolute right-0 bottom-0 h-full w-auto" />}
@@ -531,7 +541,7 @@ export default function Home() {
           )}
 
           <section className="pt-14">
-            <SectionHeader title="New arrivals" href="/shop" hint="The latest shades into the shop" />
+            <SectionHeader title={t("Baru tiba", "New arrivals")} href="/shop" hint={t("Warna terbaru di kedai kami", "The latest shades into the shop")} />
             {products === null
               ? <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-4"><CardSkeleton n={4} /></div>
               : <ProductRail items={newest} />}
@@ -539,7 +549,7 @@ export default function Home() {
 
           {picks.length > 0 && (
             <section className="pt-14">
-              <SectionHeader title="Studio picks" href="/shop?c=featured" hint="Hand-picked from the range" />
+              <SectionHeader title={t("Pilihan studio", "Studio picks")} href="/shop?c=featured" hint={t("Dipilih khas daripada koleksi kami", "Hand-picked from the range")} />
               <ProductRail items={picks} />
             </section>
           )}
@@ -547,9 +557,9 @@ export default function Home() {
           {/* the catalog (v1.15.0), on its own cloth */}
           <Link href="/catalog" className="mt-16 flex min-h-64 flex-col items-start justify-center bg-elfia-blush bg-cover bg-center p-6 sm:min-h-80 sm:p-12"
             style={{ backgroundImage: "url(/brand/satin.webp)" }}>
-            <span className="display block text-4xl text-elfia-ink sm:text-6xl">The ELFIA catalog</span>
-            <span className="mt-3 block max-w-sm text-base text-elfia-ink">Every shade on one page, with today&apos;s prices. Browse it here or open the PDF.</span>
-            <span className="mt-5 inline-flex h-12 items-center border border-elfia-deep px-6 text-[15px] font-semibold text-elfia-deep">Open the catalog</span>
+            <span className="display block text-4xl text-elfia-ink sm:text-6xl">{t("Katalog ELFIA", "The ELFIA catalog")}</span>
+            <span className="mt-3 block max-w-sm text-base text-elfia-ink">{t("Semua warna dalam satu halaman, dengan harga hari ini. Lihat di sini atau buka PDF.", "Every shade on one page, with today's prices. Browse it here or open the PDF.")}</span>
+            <span className="mt-5 inline-flex h-12 items-center border border-elfia-deep px-6 text-[15px] font-semibold text-elfia-deep">{t("Buka katalog", "Open the catalog")}</span>
           </Link>
         </div>
       </div>

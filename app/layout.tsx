@@ -12,8 +12,8 @@ const display = localFont({ src: "./fonts/oranienbaum.woff2", variable: "--font-
 const text = localFont({ src: "./fonts/hanken-grotesk.woff2", variable: "--font-hanken", weight: "100 900", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "ELFIA OFFICIAL STORE — bawal and shawls, direct from ELFIA",
-  description: "First Sight, Forever Yours. Shop ELFIA bawal and chiffon shawls direct, with delivery across Malaysia.",
+  title: "ELFIA OFFICIAL STORE — bawal dan shawl, terus daripada ELFIA",
+  description: "Pandangan Pertama, Milikmu Selamanya. Beli tudung bawal dan shawl chiffon ELFIA secara terus, dihantar ke seluruh Malaysia.",
   metadataBase: new URL(STORE.url),
   /* v1.4.0 — on a phone the store is meant to be kept on the home screen, so
      it declares itself app-capable. This is a bookmark that opens without the
@@ -21,11 +21,11 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "ELFIA", statusBarStyle: "default" },
   openGraph: {
     title: "ELFIA OFFICIAL STORE",
-    description: "First Sight, Forever Yours. Bawal and chiffon shawls, delivered across Malaysia.",
+    description: "Pandangan Pertama, Milikmu Selamanya. Tudung bawal dan shawl chiffon, dihantar ke seluruh Malaysia.",
     url: STORE.url,
     siteName: STORE.name,
-    images: [{ url: "/brand/share.jpg", width: 1200, height: 630, alt: "ELFIA: First Sight, Forever Yours" }],
-    locale: "en_MY",
+    images: [{ url: "/brand/share.jpg", width: 1200, height: 630, alt: "ELFIA: Pandangan Pertama, Milikmu Selamanya" }],
+    locale: "ms_MY",
     type: "website",
   },
   twitter: { card: "summary_large_image" },
@@ -42,7 +42,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${text.variable}`}>
+    <html lang="ms" className={`${display.variable} ${text.variable}`}>
       <body className="min-h-screen bg-elfia-cream font-sans text-elfia-ink antialiased">
         <SiteHeader />
         {/* Every screen ends above the phone tab bar; on desktop there is no

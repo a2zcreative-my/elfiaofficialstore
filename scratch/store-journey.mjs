@@ -32,6 +32,8 @@ const step = async (label, fn, shot) => {
 };
 
 await step('home loads with the catalogue', async () => {
+  /* It reads the English labels; the shop opens in Bahasa Malaysia (v1.66.0). */
+  await pg.context().addCookies([{ name: 'elfia_lang', value: 'en', url: B }]);
   await pg.goto(`${B}/`, { waitUntil: 'networkidle' });
   await pg.waitForSelector('[data-testid="product-grid"] a', { timeout: 10000 });
   const n = await pg.locator('[data-testid="product-grid"] a').count();

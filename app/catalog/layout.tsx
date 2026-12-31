@@ -20,22 +20,22 @@ import { STORE } from "@/lib/config";
  * no rebuild of this site.
  */
 export const metadata: Metadata = {
-  title: "ELFIA Catalog — every shade, with today's prices",
+  title: "Katalog ELFIA — semua warna, dengan harga hari ini",
   description:
-    "The ELFIA lookbook, priced live from the shop. First Sight, Forever Yours — delivered across Malaysia.",
+    "Lookbook ELFIA, dengan harga terus dari kedai. Pandangan Pertama, Milikmu Selamanya — dihantar ke seluruh Malaysia.",
   openGraph: {
-    title: "ELFIA Catalog",
-    description: "Every shade we make, with today's prices. First Sight, Forever Yours.",
+    title: "Katalog ELFIA",
+    description: "Semua warna kami, dengan harga hari ini. Pandangan Pertama, Milikmu Selamanya.",
     url: `${STORE.url}/catalog`,
     siteName: STORE.name,
     images: [{ url: `${STORE.url}/api/v1/catalog-cover`, width: 1100, height: 1556 }],
-    locale: "en_MY",
+    locale: "ms_MY",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "ELFIA Catalog",
-    description: "Every shade we make, with today's prices.",
+    title: "Katalog ELFIA",
+    description: "Semua warna kami, dengan harga hari ini.",
     images: [`${STORE.url}/api/v1/catalog-cover`],
   },
 };

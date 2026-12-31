@@ -39,10 +39,12 @@ import {
 import { AddOns, ArrowRight, FreeDelivery, OrderLines, OrderLinesSkeleton, Receipt, RemoveAll, Stack, Totals, orderOf, pieceWord, useCart } from "./../order-kit";
 import { Icon, Skel } from "./../ui";
 import { AddressFields, focusFirstError } from "./../address-fields";
+import { useLang } from "./../lang";
 import { EMPTY_ADDRESS, addressBlank, checkAddress, formatAddress, parseAddress, phoneLooksRight, type AddressErrors, type AddressParts } from "@/lib/address";
 
 export default function Checkout() {
   const router = useRouter();
+  const { lang, t } = useLang();
   const [form, setForm] = useState({ name: "", phone: "", email: "", notes: "", website: "" });
   /* v1.56.0 — one checked field per line of the address. `oldText` is one from
      the old single box, shown for the customer to copy from. */
@@ -111,7 +113,7 @@ export default function Checkout() {
         }));
         const saved = parseAddress(j.customer.address);
         if (saved) setParts((p) => (addressBlank(p) ? saved : p));
-        else if (j.customer.address) setOldText((t) => t || j.customer.address!);
+        else if (j.customer.address) setOldText((old) => old || j.customer.address!);
       })
       .catch(() => null)
       .finally(() => setMeChecked(true));
@@ -130,7 +132,7 @@ export default function Checkout() {
   const changeAddress = (next: AddressParts): void => {
     setParts(next);
     /* An error goes away as it is fixed; a new one waits for the button. */
-    if (Object.keys(addrErrors).length) setAddrErrors(checkAddress(next));
+    if (Object.keys(addrErrors).length) setAddrErrors(checkAddress(next, lang));
     const { website: _drop, ...keep } = form;
     writeDraft({ ...keep, parts: next });
   };
@@ -138,8 +140,9 @@ export default function Checkout() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim() || !form.phone.trim()) return;
-    const bad = checkAddress(parts);
-    const badPhone = phoneLooksRight(form.phone) ? "" : "Please check this number. It looks too short or too long.";
+    const bad = checkAddress(parts, lang);
+    const badPhone = phoneLooksRight(form.phone) ? ""
+      : t("Sila semak nombor ini. Nampaknya terlalu pendek atau terlalu panjang.", "Please check this number. It looks too short or too long.");
     setAddrErrors(bad); setPhoneError(badPhone);
     if (badPhone || Object.keys(bad).length) { focusFirstError(e.currentTarget as HTMLElement); return; }
     setState("sending"); setError(""); setOpenOrders(false);
@@ -152,7 +155,7 @@ export default function Checkout() {
       const j = (await r.json()) as { token?: string; order_number?: string; error?: { code?: string; message?: string } };
       if (!r.ok || !j.token) {
         setOpenOrders(j.error?.code === "open_orders");
-        setError(j.error?.message ?? "Could not place the order — please try again.");
+        setError(j.error?.message ?? t("Pesanan tidak dapat dibuat. Sila cuba lagi.", "Could not place the order — please try again."));
         setState("idle");
         return;
       }
@@ -160,7 +163,7 @@ export default function Checkout() {
       clearDraft();    // and the draft has served its purpose
       router.push(`/order?t=${j.token}`);
     } catch {
-      setError("Network problem — please try again.");
+      setError(t("Masalah rangkaian. Sila cuba lagi.", "Network problem — please try again."));
       setState("idle");
     }
   };
@@ -170,10 +173,10 @@ export default function Checkout() {
   if (ready && lines.length === 0 && state === "idle") {
     return (
       <main className="px-6 py-16 text-center">
-        <p className="text-sm text-elfia-muted">Your cart is empty.</p>
+        <p className="text-sm text-elfia-muted">{t("Troli anda kosong.", "Your cart is empty.")}</p>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-          <Link href="/quick" className={btnClass}>Quick order</Link>
-          <Link href="/shop" className="inline-flex h-12 items-center px-2 text-sm font-semibold text-elfia-deep underline underline-offset-4">Browse the shop</Link>
+          <Link href="/quick" className={btnClass}>{t("Pesanan pantas", "Quick order")}</Link>
+          <Link href="/shop" className="inline-flex h-12 items-center px-2 text-sm font-semibold text-elfia-deep underline underline-offset-4">{t("Lihat kedai", "Browse the shop")}</Link>
         </div>
       </main>
     );
@@ -187,25 +190,26 @@ export default function Checkout() {
           <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wide uppercase">
             <span className="flex items-center gap-1.5 text-elfia-deep">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-elfia-deep text-[10px] text-white">1</span>
-              Your order
+              {t("Pesanan anda", "Your order")}
             </span>
             <span className="h-px w-6 bg-elfia-line" />
             <span className="flex items-center gap-1.5 text-elfia-muted">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-elfia-blush text-[10px] text-elfia-muted">2</span>
-              Payment
+              {t("Pembayaran", "Payment")}
             </span>
           </div>
 
-          <h1 className="mt-3 text-elfia-ink">Your order</h1>
+          <h1 className="mt-3 text-elfia-ink">{t("Pesanan anda", "Your order")}</h1>
           <p className="mt-1.5 max-w-sm text-[15px] text-elfia-body">
-            Check it, add anything you like, then tell us where to send it. You pay on the next page.
+            {t("Semak dahulu, tambah apa yang anda suka, kemudian beritahu kami alamat penghantaran. Anda bayar di halaman seterusnya.",
+              "Check it, add anything you like, then tell us where to send it. You pay on the next page.")}
           </p>
 
           {/* The order as it will be packed. Until the prices are in it is a
               block the size of the pile, so the receipt does not jump. */}
           {priced ? <Stack rows={order.rows} className="mt-6 lg:mt-10" /> : <Skel className="mx-auto mt-6 h-[19rem] w-full max-w-[22rem] lg:mt-10" />}
           {priced && order.pieces > 0 && (
-            <p className="mt-3 text-center text-sm text-elfia-muted">{pieceWord(order.pieces)}, folded into one parcel</p>
+            <p className="mt-3 text-center text-sm text-elfia-muted">{t(`${pieceWord(order.pieces, t)}, dilipat dalam satu bungkusan`, `${pieceWord(order.pieces, t)}, folded into one parcel`)}</p>
           )}
         </div>
 
@@ -215,7 +219,7 @@ export default function Checkout() {
             {priced ? <OrderLines rows={order.rows} /> : <OrderLinesSkeleton n={lines.length} />}
           </div>
           <div className="flex items-center justify-between gap-4 border-t border-elfia-line pt-1">
-            <Link href="/quick" className="inline-flex min-h-11 items-center text-sm font-semibold text-elfia-deep underline underline-offset-4">Add more</Link>
+            <Link href="/quick" className="inline-flex min-h-11 items-center text-sm font-semibold text-elfia-deep underline underline-offset-4">{t("Tambah lagi", "Add more")}</Link>
             <RemoveAll />
           </div>
 
@@ -230,54 +234,56 @@ export default function Checkout() {
             {details && (
               <div className="animate-reveal mt-6 space-y-4 border-t border-elfia-line pt-6">
                 <div>
-                  <h2 className="text-elfia-ink">Delivery details</h2>
+                  <h2 className="text-elfia-ink">{t("Maklumat penghantaran", "Delivery details")}</h2>
                   <p className="mt-1 text-sm text-elfia-muted">
-                    Place the order first — you pay on the next page.
+                    {t("Buat pesanan dahulu. Anda bayar di halaman seterusnya.", "Place the order first — you pay on the next page.")}
                   </p>
                   {!meChecked ? (
                     <Skel className="mt-2.5 h-3 w-64 max-w-full" />
                   ) : me ? (
                     <p className="mt-2 text-xs text-elfia-muted">
-                      Ordering as <span className="font-semibold text-elfia-body">{me.email}</span> — it will appear in your account.
+                      {t(<>Memesan sebagai <span className="font-semibold text-elfia-body">{me.email}</span>. Pesanan ini akan muncul dalam akaun anda.</>,
+                        <>Ordering as <span className="font-semibold text-elfia-body">{me.email}</span> — it will appear in your account.</>)}
                     </p>
                   ) : (
                     <p className="mt-2 text-xs text-elfia-muted">
-                      Already have an account?{" "}
-                      <Link href="/account" className="underline hover:text-elfia-deep">Sign in</Link> and this order goes in it.
+                      {t(<>Sudah ada akaun? <Link href="/account" className="underline hover:text-elfia-deep">Log masuk</Link> dan pesanan ini akan disimpan dalam akaun anda.</>,
+                        <>Already have an account? <Link href="/account" className="underline hover:text-elfia-deep">Sign in</Link> and this order goes in it.</>)}
                     </p>
                   )}
                 </div>
                 <label className="block">
-                  <span className={labelClass}>Full name *</span>
+                  <span className={labelClass}>{t("Nama penuh *", "Full name *")}</span>
                   <input ref={nameBox} className={inputClass} value={form.name} onChange={set("name")} required maxLength={120} autoComplete="name" />
                 </label>
                 <label className="block">
-                  <span className={labelClass}>Phone / WhatsApp * (we confirm your order here)</span>
+                  <span className={labelClass}>{t("Telefon / WhatsApp * (kami sahkan pesanan anda di sini)", "Phone / WhatsApp * (we confirm your order here)")}</span>
                   <input className={`${inputClass} ${phoneError ? "border-red-700" : ""}`} value={form.phone} aria-invalid={Boolean(phoneError)}
                     onChange={(e) => { setPhoneError(""); set("phone")(e); }} required maxLength={40} inputMode="tel" autoComplete="tel" />
                   {phoneError && <span className="mt-1 block text-xs font-medium text-red-700">{phoneError}</span>}
                 </label>
                 <AddressFields value={parts} onChange={changeAddress} errors={addrErrors} oldText={addressBlank(parts) ? oldText : null} />
                 <label className="block">
-                  <span className={labelClass}>Email (optional, for order updates and your order link)</span>
+                  <span className={labelClass}>{t("Emel (pilihan, untuk makluman dan pautan pesanan anda)", "Email (optional, for order updates and your order link)")}</span>
                   <input className={inputClass} value={form.email} onChange={set("email")} type="email" maxLength={200} autoComplete="email" />
                   {/* v1.65.0 — said before it happens, not after. */}
                   {meChecked && !me && (
                     <span className="mt-1.5 block text-xs leading-relaxed text-elfia-muted">
-                      New to ELFIA? We make your account from this email and send you a link to set a password. Leave it empty to order without one.
+                      {t("Baru dengan ELFIA? Kami buka akaun anda dengan emel ini dan hantar pautan untuk tetapkan kata laluan. Biarkan kosong untuk memesan tanpa akaun.",
+                        "New to ELFIA? We make your account from this email and send you a link to set a password. Leave it empty to order without one.")}
                     </span>
                   )}
                 </label>
                 <label className="block">
-                  <span className={labelClass}>Order notes (optional)</span>
+                  <span className={labelClass}>{t("Nota pesanan (pilihan)", "Order notes (optional)")}</span>
                   <input className={inputClass} value={form.notes} onChange={set("notes")} maxLength={300} />
                 </label>
                 <label className="flex items-start gap-2.5 rounded-xl bg-elfia-cream px-3 py-2.5">
                   <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)}
                     className="mt-0.5 h-4 w-4 rounded border-elfia-line accent-elfia-deep" />
                   <span className="text-xs leading-relaxed text-elfia-body">
-                    I agree to receive news and promotions from ELFIA by WhatsApp or email.
-                    Optional — you can withdraw anytime. <span className="text-elfia-muted">/ Saya bersetuju menerima berita dan promosi daripada ELFIA. Pilihan — boleh ditarik balik bila-bila masa.</span>
+                    {t("Saya bersetuju menerima berita dan promosi daripada ELFIA melalui WhatsApp atau emel. Pilihan — boleh ditarik balik bila-bila masa.",
+                      "I agree to receive news and promotions from ELFIA by WhatsApp or email. Optional — you can withdraw anytime.")}
                   </span>
                 </label>
               </div>
@@ -290,23 +296,23 @@ export default function Checkout() {
                  the one that submits, before this very press has finished. */
               onClick={details ? undefined : (e) => { e.preventDefault(); setDetails(true); setToName(true); }}
               className={`${btnClass} mt-5 h-14 w-full gap-2.5 text-base`}>
-              {state === "sending" ? "Placing order…" : <>Continue to Payment <ArrowRight /></>}
+              {state === "sending" ? t("Membuat pesanan…", "Placing order…") : <>{t("Teruskan ke pembayaran", "Continue to Payment")} <ArrowRight /></>}
             </button>
             {error && (
               <p className="mt-3 text-sm font-medium text-red-700">
                 {error}{" "}
-                {openOrders && <Link href="/track" className="underline underline-offset-2">Track order</Link>}
+                {openOrders && <Link href="/track" className="underline underline-offset-2">{t("Jejak pesanan", "Track order")}</Link>}
               </p>
             )}
             <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-elfia-muted">
               <Icon name="shield" size={14} className="mt-px shrink-0 text-elfia-rose" />
-              Every price is confirmed by our server when the order is placed — this receipt can never charge you something different.
+              {t("Semua harga disahkan oleh sistem kami semasa pesanan dibuat. Anda tidak akan dicaj jumlah yang berbeza daripada resit ini.",
+                "Every price is confirmed by our server when the order is placed — this receipt can never charge you something different.")}
             </p>
             {details && (
               <p className="mt-2 text-center text-[11px] text-elfia-muted">
-                Your details are used to deliver this order — see our{" "}
-                <Link href="/privacy" className="underline hover:text-elfia-deep">privacy policy</Link>{" "}
-                and <Link href="/terms" className="underline hover:text-elfia-deep">terms</Link>.
+                {t(<>Maklumat anda digunakan untuk menghantar pesanan ini. Lihat <Link href="/privacy" className="underline hover:text-elfia-deep">dasar privasi</Link> dan <Link href="/terms" className="underline hover:text-elfia-deep">terma</Link> kami.</>,
+                  <>Your details are used to deliver this order — see our <Link href="/privacy" className="underline hover:text-elfia-deep">privacy policy</Link> and <Link href="/terms" className="underline hover:text-elfia-deep">terms</Link>.</>)}
               </p>
             )}
           </form>
