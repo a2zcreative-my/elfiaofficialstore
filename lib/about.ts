@@ -6,14 +6,19 @@ import type { Bi } from "./lang";
     The portal keeps one description per product, typed in English. This is
     keyed by that exact sentence, so the portal still has the last word: a
     description changed there no longer matches, and is shown as typed, in both
-    languages, until its line here is changed too. */
-const ABOUT = new Map<string, string>([
+    languages, until its line here is changed too.
+
+    LUMI CHAMPAGNE SAND and KHAKI have new English here as well. The portal
+    describes their names, not the scarves in their photos, and the owner
+    chose the photos. */
+const ABOUT = new Map<string, string | Bi>([
   // LUMI SKY
   ["A soft sky-inspired blue that creates a fresh, light and calming appearance. Perfect for a clean, youthful and elegant style.",
     "Biru lembut yang diilhamkan daripada langit, segar, ringan dan menenangkan. Sesuai untuk gaya yang bersih, muda dan anggun."],
   // LUMI CHAMPAGNE SAND
   ["A refined blend of soft champagne and warm sand tones. Elegant, versatile and effortlessly luxurious for any occasion.",
-    "Gabungan halus warna champagne yang lembut dan pasir yang hangat. Anggun, mudah dipadankan dan tampak mewah untuk apa jua majlis."],
+    { ms: "Lavender lembut dengan jalur warna tembaga di tepinya dan sentuhan emas. Anggun, mudah dipadankan dan tampak mewah untuk apa jua majlis.",
+      en: "A soft lavender with a copper line along its border and touches of gold. Elegant, versatile and effortlessly luxurious for any occasion." }],
   // LUMI DUSTY OLIVE
   ["A muted olive tone with a contemporary earthy feel. Easy to style and perfect for creating a calm, sophisticated and effortlessly modern look.",
     "Hijau zaitun yang redup, dekat dengan alam dan tetap moden. Mudah digayakan, sesuai untuk penampilan yang tenang, elegan dan bersahaja."],
@@ -70,7 +75,8 @@ const ABOUT = new Map<string, string>([
     "Perak yang kemas dan anggun, dengan sentuhan moden yang halus. Sesuai untuk penampilan yang rapi dan elegan."],
   // KHAKI
   ["A warm, earthy neutral that brings a soft and sophisticated touch to your everyday style. Easy to pair with both light and dark tones.",
-    "Warna neutral yang hangat dan bersahaja, memberi sentuhan lembut dan elegan pada gaya harian anda. Mudah dipadankan dengan warna cerah mahupun gelap."],
+    { ms: "Putih lembut yang bersih dan bersahaja, memberi sentuhan elegan pada gaya harian anda. Mudah dipadankan dengan warna cerah mahupun gelap.",
+      en: "A clean, soft white that brings an understated elegance to your everyday style. Easy to pair with both light and dark tones." }],
   // BLACK
   ["A classic and effortlessly elegant black that complements every outfit. Perfect for a refined, confident look that never goes out of style.",
     "Hitam klasik yang sentiasa anggun dan melengkapkan setiap pakaian. Sesuai untuk penampilan kemas dan yakin yang tidak lapuk dek zaman."],
@@ -78,5 +84,7 @@ const ABOUT = new Map<string, string>([
 
 export const aboutOf = (description: string | null | undefined): Bi | null => {
   const en = description?.trim();
-  return en ? { ms: ABOUT.get(en) ?? en, en } : null;
+  if (!en) return null;
+  const ours = ABOUT.get(en) ?? en;
+  return typeof ours === "string" ? { ms: ours, en } : ours;
 };
