@@ -45,8 +45,9 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (p) => readFileSync(path.join(root, p), "utf8");
 
 let pass = 0;
@@ -111,13 +112,16 @@ const codeOnly = (src) => src
 
 /* ---- R4 / R5: every component that fetches on mount shows a skeleton ---- */
 {
+  /* v1.67.0 — useProducts and useProductList (app/products.tsx) are a fetch on
+     mount too: the pages no longer make that call themselves. */
+  const LIST = /\buseProduct(?:s|List)\(\)/;
   const missing = [];
   const nullOnLoading = [];
   let fetching = 0;
   const seen = [];
   for (const rel of files) {
     const src = read(rel);
-    if (!/\bapi[<(]|\bfetch\(/.test(src)) continue;
+    if (!/\bapi[<(]|\bfetch\(/.test(src) && !LIST.test(src)) continue;
     const code = codeOnly(src);
     const comps = [...code.matchAll(/^(?:export )?(?:default )?function ([A-Z]\w*)\(/gm)]
       .map((m) => ({ name: m[1], at: m.index }));
@@ -126,7 +130,7 @@ const codeOnly = (src) => src
       /* Fetches on mount: an effect AND a call. A component that only calls
          the API when a button is pressed (NotifyMe, the track form) has
          nothing to skeleton. */
-      if (!/useEffect\(/.test(body) || !/\bapi[<(]|\bfetch\(/.test(body)) continue;
+      if (!LIST.test(body) && (!/useEffect\(/.test(body) || !/\bapi[<(]|\bfetch\(/.test(body))) continue;
       fetching++;
       seen.push(`${rel} :: ${comps[i].name}`);
       if (!/<Skel|Skeleton\b/.test(body)) missing.push(`${rel} :: ${comps[i].name}`);
@@ -162,7 +166,7 @@ const codeOnly = (src) => src
 /* ---- DEPLOY.bat runs this ---- */
 {
   const bat = read("DEPLOY.bat");
-  ok("DEPLOY.bat runs this guard", /call node tests\\skeleton-loading\.mjs/.test(bat),
+  ok("DEPLOY.bat runs this guard", /call node tests\\skeleton-loading\.mjs|for %%G in \([^)]*\bskeleton-loading\b/.test(bat),
      "a guard that is not in the deploy script is a guard nobody runs");
 }
 

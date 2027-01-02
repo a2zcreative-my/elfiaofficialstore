@@ -51,17 +51,18 @@
  * it is the reason this page exists.
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
 import {
   FEATURED_KEY, STORE, collectionsOf, comparePrice, fmtRM, isSoldOut, shadesOf, splitName,
   type Product,
 } from "@/lib/config";
+import { productPath } from "@/lib/known";
 import { toneIn } from "@/lib/shade-card";
 
 import { useLang } from "../lang";
 import { Swatch, useCloth } from "../order-kit";
-import { Icon, Skel, useDataRefresh } from "../ui";
+import { useProducts } from "../products";
+import { Icon, Skel } from "../ui";
 
 /** The catalog's cover, from the stable route: the CEO's uploaded cover
     when one exists (v1.21.0), the shipped one otherwise. It carries no
@@ -98,7 +99,7 @@ function Row({ p }: { p: Product }) {
   const { tone, word } = useCloth(p);
   const colour = tone ?? "var(--color-elfia-mauve)";
   return (
-    <Link href={`/p?id=${p.id}`} className="group flex items-center gap-3 border-b border-elfia-line py-3 sm:gap-4">
+    <Link href={productPath(p.id)} className="group flex items-center gap-3 border-b border-elfia-line py-3 sm:gap-4">
       <span className="w-14 shrink-0 sm:w-[4.5rem]"><Swatch p={p} plain dim={sold} sizes="90px" /></span>
       <span className="flex shrink-0 gap-1.5" aria-hidden>
         {[0, 1, 2].map((i) => (
@@ -124,19 +125,12 @@ function Row({ p }: { p: Product }) {
 
 export default function Catalog() {
   const { t } = useLang();
-  const [products, setProducts] = useState<Product[] | null>(null);
   /* Same refresh signal as every other page: come back to the tab and the
-     catalog is priced correctly, without a reload. */
-  const refresh = useDataRefresh();
-
-  useEffect(() => {
-    void fetch("/api/v1/products")
-      .then((r) => r.json())
-      /* v1.65.0 — the lookbook is shades; add-ons are offered beside the
-         order instead (lib/config.ts → isAddOn). */
-      .then((j: { products: Product[] }) => setProducts(shadesOf(j.products)))
-      .catch(() => setProducts([]));
-  }, [refresh]);
+     catalog is priced correctly, without a reload.
+     v1.65.0 — the lookbook is shades; add-ons are offered beside the order
+     instead (lib/config.ts → isAddOn). */
+  const list = useProducts();
+  const products = list && shadesOf(list);
 
   const all = products ?? [];
   /* Grouped exactly the way the shop groups: the portal names the

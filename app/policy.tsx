@@ -85,8 +85,8 @@ export function DeliveryFee() {
     <p>
       {t("Kos penghantaran ditunjukkan dalam troli dan sebelum anda membuat pesanan.", "The delivery fee is shown in your cart and at checkout, before you place the order.")}
       {shop === undefined && <> <Wait width="w-48" /></>}
-      {shop && <> {t(`Sekarang ${fmtRM(shop.shipping_cents)} setiap pesanan, dan percuma untuk pesanan ${fmtRM(shop.free_above_cents)} ke atas.`,
-        `It is currently ${fmtRM(shop.shipping_cents)} per order, and free for orders of ${fmtRM(shop.free_above_cents)} or more.`)}</>}
+      {shop && <> {t(`Sekarang ${fmtRM(shop.shipping_cents)} setiap pesanan ke semua negeri, termasuk Sabah, Sarawak dan Labuan, dan percuma untuk pesanan ${fmtRM(shop.free_above_cents)} ke atas.`,
+        `It is currently ${fmtRM(shop.shipping_cents)} per order to every state, Sabah, Sarawak and Labuan included, and free for orders of ${fmtRM(shop.free_above_cents)} or more.`)}</>}
     </p>
   );
 }

@@ -4,12 +4,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { STORE, btnClass } from "@/lib/config";
+import { TITLES } from "@/lib/titles";
 
 import { T } from "./../lang";
 import { CompanyDetails } from "./../company";
 
 export const metadata: Metadata = {
-  title: "Tentang kami — ELFIA OFFICIAL STORE",
+  title: TITLES["/about"].ms,
   description: "Tentang ELFIA: tudung bawal dan shawl chiffon, dijual terus dan dihantar ke seluruh Malaysia, serta syarikat di sebalik kedai ini.",
 };
 

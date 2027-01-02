@@ -10,7 +10,9 @@ import type { Bi } from "./lang";
 
     LUMI CHAMPAGNE SAND and KHAKI have new English here as well. The portal
     describes their names, not the scarves in their photos, and the owner
-    chose the photos. */
+    chose the photos. v1.67.0 — so do LUMI DUSTY OLIVE, LUMI MAHOGANY, ASH BLUE
+    and SILVER, for the same reason, and LUMI AURORA, LUMI CELANDO and LUMI LUXE
+    now say which colour they are: theirs never did. */
 const ABOUT = new Map<string, string | Bi>([
   // LUMI SKY
   ["A soft sky-inspired blue that creates a fresh, light and calming appearance. Perfect for a clean, youthful and elegant style.",
@@ -21,19 +23,24 @@ const ABOUT = new Map<string, string | Bi>([
       en: "A soft lavender with a copper line along its border and touches of gold. Elegant, versatile and effortlessly luxurious for any occasion." }],
   // LUMI DUSTY OLIVE
   ["A muted olive tone with a contemporary earthy feel. Easy to style and perfect for creating a calm, sophisticated and effortlessly modern look.",
-    "Hijau zaitun yang redup, dekat dengan alam dan tetap moden. Mudah digayakan, sesuai untuk penampilan yang tenang, elegan dan bersahaja."],
+    { ms: "Kelabu hangat dengan sentuhan zaitun yang redup dan jalur kuning halus. Mudah digayakan, sesuai untuk penampilan yang tenang, elegan dan bersahaja.",
+      en: "A warm grey with a hint of muted olive and a fine yellow line. Easy to style and perfect for creating a calm, sophisticated and effortlessly modern look." }],
   // LUMI CELANDO
   ["A distinctive and elegant tone with a graceful character. Designed to bring a unique and sophisticated touch to your everyday styling.",
-    "Warna yang unik dan anggun dengan karakter yang lembut. Memberi sentuhan istimewa dan elegan pada gaya harian anda."],
+    { ms: "Hijau sage muda yang lembut dan anggun. Memberi sentuhan istimewa dan elegan pada gaya harian anda.",
+      en: "A soft, pale sage green with a graceful character. Designed to bring a unique and sophisticated touch to your everyday styling." }],
   // LUMI LUXE
   ["An elegant and sophisticated shade created to embody effortless luxury. Perfect for those who appreciate a polished and premium aesthetic.",
-    "Warna anggun dan elegan yang dicipta untuk kemewahan yang bersahaja. Sesuai untuk anda yang gemar gaya kemas dan premium."],
+    { ms: "Biru kelabu yang gelap dan anggun, dicipta untuk kemewahan yang bersahaja. Sesuai untuk anda yang gemar gaya kemas dan premium.",
+      en: "A deep, elegant slate blue created to embody effortless luxury. Perfect for those who appreciate a polished and premium aesthetic." }],
   // LUMI AURORA
   ["Inspired by the enchanting glow of the aurora, this shade brings a dreamy and captivating touch to your wardrobe. Perfect for making a subtle statement.",
-    "Diilhamkan daripada cahaya aurora yang memukau, warna ini membawa sentuhan indah dan menawan ke dalam koleksi anda. Sesuai untuk tampil menonjol secara halus."],
+    { ms: "Lavender pucat yang berbaur dengan putih, diilhamkan daripada cahaya aurora yang memukau. Sesuai untuk tampil menonjol secara halus.",
+      en: "A pale lavender melting into white, inspired by the enchanting glow of the aurora. Perfect for making a subtle statement." }],
   // LUMI MAHOGANY
   ["A deep, warm mahogany shade with a rich and sophisticated character. Ideal for creating a refined and luxurious look.",
-    "Warna mahogani yang gelap dan hangat, kaya dan penuh karakter. Pilihan tepat untuk penampilan yang kemas dan mewah."],
+    { ms: "Mauve redup yang hangat, lembut dan penuh karakter. Pilihan tepat untuk penampilan yang kemas dan mewah.",
+      en: "A warm, dusty mauve with a soft and sophisticated character. Ideal for creating a refined and luxurious look." }],
   // LUMI BLUSH
   ["A soft blush tone that brings warmth and femininity to your style. Perfect for a delicate, fresh and elegant appearance.",
     "Pink blush yang lembut, memberi kehangatan dan sentuhan feminin pada gaya anda. Sesuai untuk penampilan yang halus, segar dan anggun."],
@@ -51,7 +58,8 @@ const ABOUT = new Map<string, string | Bi>([
     "Pink yang lembut dan feminin, memberi penampilan yang segar dan ayu. Sesuai untuk gaya yang lembut, anggun dan menawan."],
   // ASH BLUE
   ["A calm and muted blue with a modern, understated elegance. Easy to style and perfect for a sophisticated everyday look.",
-    "Biru redup yang tenang, dengan keanggunan moden yang bersahaja. Mudah digayakan, sesuai untuk penampilan harian yang elegan."],
+    { ms: "Biru terang yang jelas dan segar, dengan keanggunan moden yang bersahaja. Mudah digayakan, sesuai untuk penampilan harian yang elegan.",
+      en: "A clear, bright blue with a modern, understated elegance. Easy to style and perfect for a sophisticated everyday look." }],
   // MAROON
   ["A deep, rich maroon that creates a warm and sophisticated appearance. Perfect for those who prefer timeless colours with a strong character.",
     "Merah maroon yang gelap dan pekat, memberi penampilan yang hangat dan elegan. Sesuai untuk anda yang suka warna malar segar dengan karakter yang kuat."],
@@ -72,7 +80,8 @@ const ABOUT = new Map<string, string | Bi>([
     "Warna mocha yang pekat dan hangat, menjadikan gaya anda anggun dan mewah dengan mudah. Pilihan serba boleh untuk dipakai setiap hari."],
   // SILVER
   ["A sleek and graceful silver tone that adds a subtle contemporary touch. Perfect for creating a polished and sophisticated appearance.",
-    "Perak yang kemas dan anggun, dengan sentuhan moden yang halus. Sesuai untuk penampilan yang rapi dan elegan."],
+    { ms: "Perak kebiruan yang sangat lembut, hampir biru ais, dengan sentuhan moden yang halus. Sesuai untuk penampilan yang rapi dan elegan.",
+      en: "A very soft, blue-tinted silver, close to ice blue, with a subtle contemporary touch. Perfect for creating a polished and sophisticated appearance." }],
   // KHAKI
   ["A warm, earthy neutral that brings a soft and sophisticated touch to your everyday style. Easy to pair with both light and dark tones.",
     { ms: "Putih lembut yang bersih dan bersahaja, memberi sentuhan elegan pada gaya harian anda. Mudah dipadankan dengan warna cerah mahupun gelap.",

@@ -2,11 +2,13 @@
     shop already does. */
 import type { Metadata } from "next";
 
+import { TITLES } from "@/lib/titles";
+
 import { T } from "./../lang";
 import { HoldTime, Policy, Section } from "./../policy";
 
 export const metadata: Metadata = {
-  title: "Terma & syarat — ELFIA OFFICIAL STORE",
+  title: TITLES["/terms"].ms,
   description: "Terma untuk membuat pesanan daripada ELFIA OFFICIAL STORE.",
 };
 

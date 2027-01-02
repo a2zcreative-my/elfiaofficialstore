@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
+import { TITLES } from "@/lib/titles";
+
 /* The page runs in the browser, and Next reads metadata only from server files. */
 export const metadata: Metadata = {
-  title: "Troli anda — ELFIA OFFICIAL STORE",
+  title: TITLES["/cart"].ms,
   robots: { index: false },
 };
 

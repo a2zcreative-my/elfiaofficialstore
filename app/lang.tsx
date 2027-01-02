@@ -2,8 +2,10 @@
 
 /** v1.66.0 — the language on the page. See lib/lang.ts for the why. */
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 
-import { LANG_COOKIE, langOf, sayIn, type Lang, type Say } from "@/lib/lang";
+import { LANG_COOKIE, langOf, sayIn, type Bi, type Lang, type Say } from "@/lib/lang";
+import { TITLES } from "@/lib/titles";
 
 const CHANGED = "elfia-lang";
 const subscribe = (cb: () => void) => { window.addEventListener(CHANGED, cb); return () => window.removeEventListener(CHANGED, cb); };
@@ -24,6 +26,24 @@ export function useLang(): { lang: Lang; t: Say } {
 /** For pages rendered on the server, which cannot call a hook. */
 export function T({ ms, en }: { ms: ReactNode; en: ReactNode }) {
   return <>{useLang().lang === "en" ? en : ms}</>;
+}
+
+/** v1.67.0 — the name on the tab follows the language too (lib/titles.ts). Next
+    writes the built title whenever it opens a page, sometimes after this has
+    run, so it is watched rather than set once. */
+export function PageTitle() {
+  const { lang } = useLang();
+  const path = usePathname();
+  useEffect(() => {
+    const name = (TITLES as Record<string, Bi>)[path.replace(/(.)\/$/, "$1")]?.[lang];
+    if (!name) return;
+    const put = () => { if (document.title !== name) document.title = name; };
+    put();
+    const seen = new MutationObserver(put);
+    seen.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => seen.disconnect();
+  }, [path, lang]);
+  return null;
 }
 
 /** BM | EN. `className` colours it for where it sits. */
