@@ -1,3 +1,41 @@
+## v1.67.0 (02-01-2027) — The shop audit: search, counts, colours, addresses
+
+The owner's list, in the order of what each one costs the shop.
+
+- **Search.** "shawl" and "bawal" found nothing, because only names were read and
+  a shawl's name is its colour. A search now reads the collection, the cloth and
+  the size too, and every word counts: "shawl biru", "bawal merah jambu".
+- **Payment.** Until the settings arrived, and in the page a search engine reads,
+  the shop said "Bayar dengan pindahan bank". It says Bayarcash now. Bank
+  transfer is offered only when the shop answers that online payment is off.
+- **Counts.** The tabs on the home page counted what was in stock and everything
+  else counted the range, so one sold-out shawl made it 21 and 11 beside 22 and
+  12. There is one count now, and a sold-out shade comes last.
+- **Collection links.** ?category=Shawl, ?kategori=, ?koleksi= and ?c=shawls were
+  ignored and showed every shade. They open their collection, and a collection
+  that is not in the shop is said so.
+- **Colours.** Every shade was held against its photo. Eight tones on /catalog and
+  seven descriptions say what the photo shows now (lib/shade-card.ts,
+  lib/about.ts). Names, prices and the portal are untouched.
+- **Photos.** A product has two views: worn, and the cloth up close. Both are the
+  product's own photo; the portal keeps one a product.
+- **Delivery.** The product page, the order page and /shipping say that the fee is
+  the same for Sabah, Sarawak and Labuan. That is what the Worker has always
+  charged: one fee, whatever the state.
+- **Addresses.** /p/shawl-ash-blue in place of /p?id=24, each with its own name,
+  description and preview, and all of them in the sitemap. Old links move on to
+  the new ones. A product added in the portal opens at /p?id=N until
+  scratch/make-photos.mjs is run (lib/known.json).
+- **Titles.** The name on the tab, and the heading on /categories, follow BM | EN.
+- **First load.** From 1 January the footer said 2026 in the file and 2027 in the
+  browser, so React threw away every page it opened and drew it again. The
+  product list is asked for before the page's code arrives and kept from one page
+  to the next, and /shop is built as its own grid instead of a list of rows.
+- scratch/search-check.mjs checks the search and the collection links.
+  tests/skeleton-loading.mjs runs on Windows, and knows the pages that take
+  their list from app/products.tsx.
+- No database change.
+
 ## v1.66.2 (31-12-2026) — A quieter account page, and a shade that flies
 
 The owner, of /account on a computer: "seem not so minimalist and too much

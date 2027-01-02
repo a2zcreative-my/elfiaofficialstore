@@ -12,46 +12,45 @@
  * the Worker out of a job it does not need to do.
  */
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import {
-  collectionsOf, SORTS, inGroup, isSoldOut, shadesOf, sortProducts,
-  type Product, type SortKey,
+  askedCollection, collectionAt, collectionsOf, SORTS, inGroup, isSoldOut, shadesOf, sortProducts,
+  type SortKey,
 } from "@/lib/config";
 import { matchesSearch, matchesShade } from "@/lib/search";
 
 import { useLang } from "./../lang";
-import { CardSkeleton, EmptyState, Icon, PageSkeleton, ProductCard, Skel, useDataRefresh } from "./../ui";
+import { useProducts } from "./../products";
+import { CardSkeleton, EmptyState, Icon, ProductCard, Skel } from "./../ui";
+
+const GRID = "mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:gap-x-3.5 sm:gap-y-9 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
 
 function ShopInner() {
   const { t } = useLang();
   const params = useSearchParams();
   const router = useRouter();
-  const group = params.get("c");
+  const asked = askedCollection(params);
   const q = (params.get("q") ?? "").trim();
   const sort = (params.get("sort") ?? "featured") as SortKey;
 
-  const [products, setProducts] = useState<Product[] | null>(null);
+  const list = useProducts();
+  /* v1.65.0 — add-ons are offered beside an order, not among the shades. */
+  const products = useMemo(() => (list ? shadesOf(list) : null), [list]);
   const [sheet, setSheet] = useState<null | "filter" | "sort">(null);
   const [inStockOnly, setInStock] = useState(false);
 
-  /* v1.16.0 — `refresh` in the deps is the whole change: the same fetch,
-     re-run when the customer comes back to the tab or 90s of reading has
-     passed, so a discount started in the portal reaches a page already
-     open. */
-  const refresh = useDataRefresh();
-  useEffect(() => {
-    void fetch("/api/v1/products")
-      .then((r) => r.json())
-      /* v1.65.0 — add-ons are offered beside an order, not among the shades. */
-      .then((j: { products: Product[] }) => setProducts(shadesOf(j.products)))
-      .catch(() => setProducts([]));
-  }, [refresh]);
+  /* Until the products are in, whatever the link asks for is taken as real. */
+  const found = collectionAt(products ?? [], asked);
+  const group = products === null ? asked : found?.key ?? null;
+  const lost = products !== null && products.length > 0 && asked !== null && !found ? asked : null;
 
   /** Change one query param and keep the rest. */
   const go = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params.toString());
+    /* One spelling from here on. */
+    if (asked) { for (const w of ["category", "kategori", "collection", "koleksi", "cat"]) next.delete(w); if (group) next.set("c", group); else next.delete("c"); }
     for (const [k, v] of Object.entries(patch)) {
       if (v === null || v === "") next.delete(k); else next.set(k, v);
     }
@@ -70,7 +69,7 @@ function ShopInner() {
   /* v1.10.0 — the shelves are the portal's collections, derived from what
      the catalogue actually holds. */
   const groups = collectionsOf(products ?? []);
-  const groupLabel = groups.find((g) => g.key === group)?.label;
+  const groupLabel = found?.label;
   const sortLabel = t(SORTS.find((s) => s.key === sort)?.label ?? { ms: "Pilihan", en: "Featured" });
   const counts = (key: string | null) => inGroup(products ?? [], key).length;
 
@@ -130,7 +129,7 @@ function ShopInner() {
             className="inline-flex h-9 items-center gap-1.5 bg-white px-3.5 text-[13px] font-medium text-elfia-body ring-1 ring-elfia-line">
             <Icon name="sort" size={15} /> {sortLabel}
           </button>
-          {(q || group || inStockOnly) && (
+          {(q || asked || inStockOnly) && (
             <button type="button" onClick={() => { setInStock(false); go({ c: null, q: null }); }}
               className="ml-auto text-[13px] font-medium text-elfia-deep underline-offset-2 hover:underline">
               {t("Set semula", "Clear")}
@@ -165,16 +164,22 @@ function ShopInner() {
           </div>
         )}
 
+        {lost && (
+          <p className="mt-4 bg-elfia-veil px-4 py-2.5 text-sm text-elfia-body" role="status">
+            {t(`Tiada koleksi bernama “${lost}” di kedai sekarang. Ini semua warna kami.`, `There is no “${lost}” collection in the shop now. Here is every shade.`)}
+          </p>
+        )}
+
         {/* the grid */}
-        <div className="mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:gap-x-3.5 sm:gap-y-9 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" data-testid="product-grid">
-          {products === null ? <CardSkeleton n={6} /> : shown.map((p) => <ProductCard key={p.id} p={p} />)}
+        <div className={GRID} data-testid="product-grid">
+          {products === null ? <CardSkeleton n={10} /> : shown.map((p) => <ProductCard key={p.id} p={p} />)}
         </div>
 
         {products !== null && shown.length === 0 && (
           <div className="mt-8">
             <EmptyState icon="search"
               title={q ? t(`Tiada padanan untuk “${q}”`, `Nothing matches “${q}”`) : t("Koleksi ini masih kosong", "Nothing in this collection yet")}
-              note={q ? t("Cuba nama warna, contohnya biru atau pink.", "Try a colour, such as pink or blue.")
+              note={q ? t("Cuba nama warna atau koleksi, contohnya biru, bawal atau shawl.", "Try a colour or a collection, such as blue, bawal or shawl.")
                 : t("Jenguk semula selepas live akan datang — warna baharu tiba di sini dahulu.", "Check back after the next live — new shades land here first.")}
               cta={{ href: "/shop", label: t("Lihat semua", "See everything") }} />
           </div>
@@ -189,9 +194,36 @@ function ShopInner() {
   );
 }
 
+/** v1.67.0 — what the page is built as, so what every first visit paints: this
+    page's own title row, chips and grid. It was the general skeleton, a list of
+    rows, which jumped into a grid the moment the page woke up. */
+function ShopSkeleton() {
+  return (
+    <main className="px-4 py-4 sm:px-6 sm:py-8 lg:px-10" aria-busy="true">
+      <div className="mx-auto w-full max-w-shop">
+        <div className="flex items-center gap-3">
+          <span className="h-9 w-9 shrink-0 lg:hidden" />
+          <div>
+            <Skel className="h-7 w-32 sm:h-8" />
+            <Skel className="mt-1 h-3 w-28" />
+          </div>
+          <Skel className="ml-auto h-10 w-36" />
+        </div>
+        <div className="mt-4 flex gap-2">
+          <Skel className="h-9 w-20" /><Skel className="h-9 w-20" /><Skel className="h-9 w-20" />
+        </div>
+        <div className="mt-3 flex gap-2">
+          <Skel className="h-9 w-20" /><Skel className="h-9 w-24" />
+        </div>
+        <div className={GRID}><CardSkeleton n={10} /></div>
+      </div>
+    </main>
+  );
+}
+
 export default function ShopPage() {
   return (
-    <Suspense fallback={<PageSkeleton width="max-w-shop" />}>
+    <Suspense fallback={<ShopSkeleton />}>
       <ShopInner />
     </Suspense>
   );

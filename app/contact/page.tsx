@@ -1,12 +1,14 @@
 /** v1.62.0 — the owner: "Contact Us (Company Contact Details)". */
 import type { Metadata } from "next";
+
+import { TITLES } from "@/lib/titles";
 import Link from "next/link";
 
 import { T } from "./../lang";
 import { CompanyDetails, WhatsAppCta } from "./../company";
 
 export const metadata: Metadata = {
-  title: "Hubungi kami — ELFIA OFFICIAL STORE",
+  title: TITLES["/contact"].ms,
   description: "Nombor WhatsApp, alamat pejabat dan butiran syarikat ELFIA OFFICIAL STORE.",
 };
 

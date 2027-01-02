@@ -15,12 +15,12 @@
  * the whole shop.
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
 import { collectionsOf, fmtRM, isSoldOut, shadesOf, type Product } from "@/lib/config";
 
 import { useLang } from "./../lang";
-import { EmptyState, Skel, Spotlight, useDataRefresh } from "./../ui";
+import { useProducts } from "./../products";
+import { EmptyState, Skel, Spotlight } from "./../ui";
 
 /** One photo per collection, never the same one twice while there is another
     to show: ELFIA Exclusive is picked from the Bawal, so taking the first of
@@ -40,19 +40,9 @@ const GRID = "mt-6 grid grid-cols-2 gap-x-2 gap-y-7 sm:gap-x-3.5 sm:gap-y-9 lg:g
 
 export default function CategoriesPage() {
   const { t } = useLang();
-  const [products, setProducts] = useState<Product[] | null>(null);
-
-  /* v1.16.0 — `refresh` re-runs this same fetch when the customer returns
-     to the tab or 90s of reading has passed, so a price or discount changed
-     in the portal reaches a page that is already open. */
-  const refresh = useDataRefresh();
-  useEffect(() => {
-    void fetch("/api/v1/products")
-      .then((r) => r.json())
-      /* v1.65.0 — add-ons are offered beside an order, not as a collection. */
-      .then((j: { products: Product[] }) => setProducts(shadesOf(j.products)))
-      .catch(() => setProducts([]));
-  }, [refresh]);
+  /* v1.65.0 — add-ons are offered beside an order, not as a collection. */
+  const list = useProducts();
+  const products = list && shadesOf(list);
 
   const all = products ?? [];
   const rows = collectionsOf(all).map((g) => ({ g, items: all.filter(g.match) })).filter((r) => r.items.length > 0);
@@ -66,7 +56,7 @@ export default function CategoriesPage() {
   return (
     <main className="px-4 py-4 sm:px-6 sm:py-8 lg:px-10">
       <div className="mx-auto w-full max-w-shop">
-        <h1 className="text-elfia-ink">Pilih koleksi kegemaran anda</h1>
+        <h1 className="text-elfia-ink">{t("Pilih koleksi kegemaran anda", "Choose your favourite collection")}</h1>
         <p className="mt-1.5 text-[15px] text-elfia-body">{t("Tekan satu koleksi untuk lihat semua warna di dalamnya.", "Choose a collection to see every shade in it.")}</p>
 
         {/* v1.44.0 — skeleton until the first fetch lands, on the same grid

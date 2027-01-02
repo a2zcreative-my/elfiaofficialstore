@@ -28,6 +28,7 @@ import {
   setCartQty, shadesOf, sortProducts, splitName, writeCart,
   type CartLine, type Product, type StoreConfig,
 } from "@/lib/config";
+import { productPath } from "@/lib/known";
 import LOOKS from "@/lib/looks.json";
 import type { Say } from "@/lib/lang";
 import { LOOK_WIDTH, lookOf, type Look } from "@/lib/look";
@@ -449,7 +450,7 @@ export function Tile({ p, qty, ground = "cream", price = true }: {
           </button>
         )}
       </div>
-      <Link href={`/p?id=${p.id}`} className="display mt-2 block text-base leading-tight text-elfia-ink hover:underline hover:decoration-1 hover:underline-offset-4 sm:text-lg">
+      <Link href={productPath(p.id)} className="display mt-2 block text-base leading-tight text-elfia-ink hover:underline hover:decoration-1 hover:underline-offset-4 sm:text-lg">
         {shade}
       </Link>
       {price && (
@@ -519,7 +520,7 @@ export function OrderLines({ rows }: { rows: OrderRow[] }) {
         return (
           <li key={line.id} data-line={line.id}
             className="grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3.5 @md:grid-cols-[2.75rem_minmax(0,1fr)_auto_minmax(4.75rem,auto)] @md:gap-x-4 @md:gap-y-0">
-            <Link href={`/p?id=${product.id}`} aria-label={shade}
+            <Link href={productPath(product.id)} aria-label={shade}
               className="col-start-1 row-span-2 row-start-1 self-start @md:self-center">
               <Swatch p={product} sizes="60px" />
             </Link>
@@ -695,7 +696,7 @@ function Extra({ p, qty }: { p: Product; qty: number }) {
           </span>
         )}
       </button>
-      <Link href={`/p?id=${p.id}`} className="mt-1.5 block text-[13px] leading-tight text-elfia-ink hover:underline hover:underline-offset-4">{shade}</Link>
+      <Link href={productPath(p.id)} className="mt-1.5 block text-[13px] leading-tight text-elfia-ink hover:underline hover:underline-offset-4">{shade}</Link>
       {low && !said ? <span className="mt-1 bg-elfia-blush px-1.5 py-0.5 text-[11px] leading-tight text-elfia-body">{t(`Tinggal ${low}`, `${low} left`)}</span> : null}
       <span role="status" className="text-[11px] leading-tight font-medium text-red-700">{said}</span>
     </div>

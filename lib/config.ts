@@ -548,11 +548,29 @@ export const collectionsOf = (products: Product[]): Group[] => {
   return groups;
 };
 
+/** v1.67.0 — the collection a link asks for. The shop's own links say
+    ?c=shawl, but one typed by hand or kept from elsewhere says ?category=Shawl
+    or ?c=shawls, and was quietly answered with every shade. */
+const LINK_WORDS = ["c", "category", "kategori", "collection", "koleksi", "cat"];
+export const askedCollection = (params: { get(name: string): string | null }): string | null => {
+  for (const w of LINK_WORDS) { const v = collectionKey(params.get(w)); if (v) return v; }
+  return null;
+};
+
+/** The collection with this key, however it is spelt. */
+export const collectionAt = (products: Product[], asked: string | null): Group | null => {
+  if (!asked) return null;
+  const plain = (v: string) => collectionKey(v.replace(/[-_+]/g, " ")).replace(/^tudung /, "").replace(/s$/, "");
+  const all = collectionsOf(products), want = plain(asked);
+  return all.find((g) => g.key === collectionKey(asked))
+    ?? all.find((g) => plain(g.key) === want || plain(g.label) === want)
+    ?? (want === "exclusive" ? all.find((g) => g.key === FEATURED_KEY) : undefined) ?? null;
+};
+
 /** Filter by a collection key. Unknown key = everything, so a stale link
-    shows the shop instead of an empty page. */
+    shows the shop instead of an empty page; /shop says that it did. */
 export const inGroup = (products: Product[], key: string | null): Product[] => {
-  if (!key) return products;
-  const g = collectionsOf(products).find((x) => x.key === key);
+  const g = collectionAt(products, key);
   return g ? products.filter(g.match) : products;
 };
 

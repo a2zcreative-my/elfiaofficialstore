@@ -44,7 +44,8 @@ import {
   AddOns, ArrowRight, FreeDelivery, OrderBox, OrderLines, OrderLinesSkeleton, PlusIcon, RemoveAll, Sheet, Tile, orderOf, pieceWord, useCart,
   type Order,
 } from "./order-kit";
-import { BuyingFacts, Skel, useDataRefresh } from "./ui";
+import { useProducts } from "./products";
+import { BuyingFacts, Skel } from "./ui";
 
 const GRID = "grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-4 sm:gap-x-5 md:grid-cols-5 lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-7";
 
@@ -190,19 +191,8 @@ function OrderBar({ order, config, onOpen }: {
 /** `showOrder`: on a phone, start with the order open (/cart). */
 export default function OrderPage({ showOrder = false }: { showOrder?: boolean }) {
   const { t } = useLang();
-  const [products, setProducts] = useState<Product[] | null>(null);
+  const products = useProducts();
   const [open, setOpen] = useState(false);
-
-  /* The same fetch every page makes, re-run when the customer comes back to
-     the tab or 90s of reading has passed, so a price changed in the portal
-     reaches a page that is already open. */
-  const refresh = useDataRefresh();
-  useEffect(() => {
-    void fetch("/api/v1/products")
-      .then((r) => r.json())
-      .then((j: { products: Product[] }) => setProducts(j.products))
-      .catch(() => setProducts([]));
-  }, [refresh]);
 
   const config = useStoreConfig();
   const { lines } = useCart();

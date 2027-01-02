@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { STORE } from "@/lib/config";
+import { TITLES } from "@/lib/titles";
 
 /**
  * Share preview for /catalog (v1.20.0).
@@ -20,7 +21,7 @@ import { STORE } from "@/lib/config";
  * no rebuild of this site.
  */
 export const metadata: Metadata = {
-  title: "Katalog ELFIA — semua warna, dengan harga hari ini",
+  title: TITLES["/catalog"].ms,
   description:
     "Lookbook ELFIA, dengan harga terus dari kedai. Pandangan Pertama, Milikmu Selamanya — dihantar ke seluruh Malaysia.",
   openGraph: {

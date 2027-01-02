@@ -5,11 +5,13 @@
     unsaid. */
 import type { Metadata } from "next";
 
+import { TITLES } from "@/lib/titles";
+
 import { T } from "./../lang";
 import { Policy } from "./../policy";
 
 export const metadata: Metadata = {
-  title: "Polisi privasi — ELFIA OFFICIAL STORE",
+  title: TITLES["/privacy"].ms,
   description: "Apa yang ELFIA OFFICIAL STORE kumpul, sebabnya, siapa yang melihatnya, dan hak anda.",
 };
 

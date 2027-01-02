@@ -1,11 +1,13 @@
 /** v1.49.3 — returns and refunds, moved from /policies with the same terms. */
 import type { Metadata } from "next";
 
+import { TITLES } from "@/lib/titles";
+
 import { T } from "./../lang";
 import { HoldTime, Policy, Section } from "./../policy";
 
 export const metadata: Metadata = {
-  title: "Polisi bayaran balik & pembatalan — ELFIA OFFICIAL STORE",
+  title: TITLES["/refund"].ms,
   description: "Cara membatalkan pesanan, memulangkan barang dan mendapat bayaran balik daripada ELFIA OFFICIAL STORE.",
 };
 

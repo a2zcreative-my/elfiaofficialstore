@@ -417,7 +417,7 @@ export function SiteFooter() {
       </nav>
       {/* Narrow on a phone: the floating buttons sit over the bottom right. */}
       <p className="mx-auto mt-4 max-w-[15rem] text-xs leading-relaxed text-white/75 sm:max-w-md lg:max-w-none">
-        <span className="block lg:inline">© {new Date().getFullYear()} {STORE.name}</span>
+        <span className="block lg:inline">© {process.env.BUILD_YEAR} {STORE.name}</span>
         <span className="hidden lg:inline" aria-hidden> · </span>
         <span className="block lg:inline">{OPERATOR_LINE}</span>
       </p>

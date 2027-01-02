@@ -2,8 +2,11 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 
 import { STORE } from "@/lib/config";
+import { EARLY_PRODUCTS } from "@/lib/early";
+import { TITLES } from "@/lib/titles";
 
 import { BottomTabBar, ScrollTopButton, SiteFooter, SiteHeader, WhatsAppButton } from "./chrome";
+import { PageTitle } from "./lang";
 import "./globals.css";
 
 /* v1.51.0 — both faces are open licence and served by the shop itself: the
@@ -12,7 +15,7 @@ const display = localFont({ src: "./fonts/oranienbaum.woff2", variable: "--font-
 const text = localFont({ src: "./fonts/hanken-grotesk.woff2", variable: "--font-hanken", weight: "100 900", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "ELFIA OFFICIAL STORE — bawal dan shawl, terus daripada ELFIA",
+  title: TITLES["/"].ms,
   description: "Pandangan Pertama, Milikmu Selamanya. Beli tudung bawal dan shawl chiffon ELFIA secara terus, dihantar ke seluruh Malaysia.",
   metadataBase: new URL(STORE.url),
   /* v1.4.0 — on a phone the store is meant to be kept on the home screen, so
@@ -44,6 +47,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ms" className={`${display.variable} ${text.variable}`}>
       <body className="min-h-screen bg-elfia-cream font-sans text-elfia-ink antialiased">
+        <script dangerouslySetInnerHTML={{ __html: EARLY_PRODUCTS }} />
+        <PageTitle />
         <SiteHeader />
         {/* Every screen ends above the phone tab bar; on desktop there is no
             tab bar and the padding collapses.

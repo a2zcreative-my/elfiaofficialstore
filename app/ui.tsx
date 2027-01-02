@@ -19,10 +19,11 @@ import {
   maxQty, readCart, readWishlist, splitName, toggleWish,
   type Product, type StoreConfig,
 } from "@/lib/config";
+import { productPath } from "@/lib/known";
 import type { Bi } from "@/lib/lang";
 import LIGHT from "@/lib/photos.json";
 import LOOKS from "@/lib/looks.json";
-import { LOOK_WIDTH, ZOOMS, closeUp, lookOf, type Look } from "@/lib/look";
+import { LOOK_WIDTH, ZOOMS, closeUp, clothAt, lookOf, type Look } from "@/lib/look";
 
 import { useLang } from "./lang";
 
@@ -293,6 +294,26 @@ export function Photo({ k, alt, sizes, className, eager = false, onLoad }: {
   );
 }
 
+/** v1.67.0 — the cloth of a product, close up: a piece of her own photo, at the
+    size the portal keeps it. Not a picture of some other cloth. */
+const PIECE = 0.34;
+export function CloseUp({ k, alt, small = false, className = "" }: { k: string; alt: string; /** A thumbnail. */ small?: boolean; className?: string }) {
+  const [look, setLook] = useState<Look | null>((LOOKS as Record<string, Look>)[k] ?? null);
+  const [plain, setPlain] = useState(small);
+  const [x, y] = look ? clothAt(k, look) : [0.5, 0.65];
+  const src = plain ? (small ? thumbSrc(k) : imageUrl(k)) : resized(k, 1080);
+  const tall = look?.tall ?? 1.25, high = PIECE * 1.25;
+  const left = Math.min(1 - PIECE, Math.max(0, x - PIECE / 2)), top = Math.min(tall - high, Math.max(0, y - high / 2));
+  return (
+    <span className={`block overflow-hidden bg-elfia-blush ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={alt} decoding="async" className="absolute max-w-none"
+        style={{ width: `${100 / PIECE}%`, left: `${(-left / PIECE) * 100}%`, top: `${(-top / high) * 100}%` }}
+        onError={() => setPlain(true)} onLoad={look ? undefined : (e) => setLook(measure(e.currentTarget))} />
+    </span>
+  );
+}
+
 /* v1.51.0 — a phone has no cursor, so the photo at the middle of the screen
    lights by itself as she scrolls. Only one is lit at a time. In a row of two
    the left one goes first and the right one next, so every shade has a turn.
@@ -473,7 +494,7 @@ export function ProductCard({ p, compact = false, buy = true }: { p: Product; co
   return (
     <div className="group flex h-full flex-col">
       <div className="relative">
-        <Link href={`/p?id=${p.id}`} aria-label={shade} className="block">
+        <Link href={productPath(p.id)} aria-label={shade} className="block">
           {/* sizes: the photo is drawn half as wide again as the card. */}
           <Spotlight k={p.image_key} alt="" dim={out} close className="aspect-[3/4]"
             sizes="(min-width: 1024px) 38vw, 75vw" />
@@ -496,7 +517,7 @@ export function ProductCard({ p, compact = false, buy = true }: { p: Product; co
         <span className="sr-only" role="status">{said && `${shade}: ${said}`}</span>
       </div>
       <div className="mt-3 flex flex-1 items-start justify-between gap-1">
-        <Link href={`/p?id=${p.id}`} tabIndex={-1} className="block min-w-0">
+        <Link href={productPath(p.id)} tabIndex={-1} className="block min-w-0">
           <span className={`display block leading-tight text-elfia-ink group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4 ${compact ? "text-lg" : "text-xl"}`}>
             {shade}
           </span>
@@ -509,7 +530,7 @@ export function ProductCard({ p, compact = false, buy = true }: { p: Product; co
         <WishHeart id={p.id} plain className="-mt-3 -mr-3 shrink-0" />
       </div>
       {buy && out && (
-        <Link href={`/p?id=${p.id}`} className="mt-1 inline-flex min-h-11 items-center self-start text-sm font-semibold text-elfia-deep underline underline-offset-4">
+        <Link href={productPath(p.id)} className="mt-1 inline-flex min-h-11 items-center self-start text-sm font-semibold text-elfia-deep underline underline-offset-4">
           {t("Beritahu saya bila ada semula", "Tell me when it's back")}
         </Link>
       )}
@@ -532,14 +553,19 @@ const BagPlus = () => (
 export function BuyingFacts({ config, className = "" }: { config: StoreConfig | null; className?: string }) {
   const { t } = useLang();
   const free = config ? fmtRM(config.free_above_cents) : "", fee = config ? fmtRM(config.shipping_cents) : "";
-  const qr = config?.gateway_methods?.includes("duitnow_qr");
+  /* v1.67.0 — until the settings arrive, and in the page a search engine reads,
+     say what is true of this shop: it is paid through Bayarcash. It used to say
+     "Pay by bank transfer". That is only for when the shop answers that online
+     payment is off. */
+  const online = config?.gateway ?? true;
+  const qr = !config || config.gateway_methods?.includes("duitnow_qr");
   const facts: { icon: IconName; title: string; note: string; href: string; link: string }[] = [
     { icon: "truck", title: t("Dihantar ke seluruh Malaysia", "Delivered across Malaysia"),
-      note: t(`${config ? `${fee}, atau percuma dari ${free}. ` : ""}Dibungkus dalam 1–2 hari bekerja, kemudian biasanya 2–5 hari bekerja dengan kurier.`,
-        `${config ? `${fee}, or free from ${free}. ` : ""}Packed in 1–2 working days, then usually 2–5 working days by courier.`),
+      note: t(`${config ? `${fee} ke semua negeri termasuk Sabah dan Sarawak, atau percuma dari ${free}. ` : ""}Dibungkus dalam 1–2 hari bekerja, kemudian biasanya 2–5 hari bekerja dengan kurier.`,
+        `${config ? `${fee} to every state, Sabah and Sarawak included, or free from ${free}. ` : ""}Packed in 1–2 working days, then usually 2–5 working days by courier.`),
       href: "/shipping", link: t("Penghantaran", "Shipping") },
-    { icon: "shield", title: config?.gateway ? t("Bayaran dalam talian yang selamat", "Secure online payment") : t("Bayar dengan pindahan bank", "Pay by bank transfer"),
-      note: config?.gateway
+    { icon: "shield", title: online ? t("Bayaran dalam talian yang selamat", "Secure online payment") : t("Bayar dengan pindahan bank", "Pay by bank transfer"),
+      note: online
         ? t(`${qr ? "FPX, DuitNow QR atau Boost PayFlex, di" : "FPX dibuka di"} halaman selamat Bayarcash, jadi ELFIA tidak pernah melihat kata laluan bank anda.`,
           `${qr ? "FPX, DuitNow QR or Boost PayFlex, on" : "FPX opens on"} Bayarcash's secure page, so ELFIA never sees your bank password.`)
         : t("Buat pindahan selepas memesan, kemudian muat naik resit anda.", "Transfer after you order, then upload your receipt."),

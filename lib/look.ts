@@ -43,6 +43,36 @@ export const ZOOMS: Record<string, number> = {
   "products/18-1787808353189.png": 1.21,
 };
 
+/** v1.67.0 — the piece of a photo that shows the cloth and little else, for the
+    close-up on the product page: its middle, as parts of the photo's width.
+    Chosen by eye on each photo; a photo that is not here gets the fold below
+    the chin, which is scarf on nearly all of them. */
+export const CLOTH_AT: Record<string, [x: number, y: number]> = {
+  "products/5-1787808414931.png": [0.52, 0.71], // LUMI LILAC
+  "products/6-1787808416746.png": [0.52, 0.59], // LUMI MIDNIGHT
+  "products/7-1787808367902.png": [0.49, 0.62], // LUMI BLUSH
+  "products/8-1787808418580.png": [0.56, 0.57], // LUMI MAHOGANY
+  "products/9-1787808370452.png": [0.50, 0.55], // LUMI AURORA
+  "products/10-1787808421131.png": [0.44, 0.55], // LUMI LUXE
+  "products/11-1787808374297.png": [0.40, 0.51], // LUMI CELANDO
+  "products/12-1787808424389.png": [0.56, 0.60], // LUMI DUSTY OLIVE
+  "products/13-1787808426245.png": [0.49, 0.59], // LUMI CHAMPAGNE SAND
+  "products/14-1787808428383.png": [0.55, 0.57], // LUMI SKY
+  "products/15-1787808347945.png": [0.53, 0.50], // BLACK
+  "products/16-1787808349765.png": [0.52, 0.52], // KHAKI
+  "products/17-1787808351400.png": [0.52, 0.55], // SILVER
+  "products/18-1787808353189.png": [0.59, 0.63], // MOCHA
+  "products/19-1787808354922.png": [0.52, 0.52], // DARK PURPLE
+  "products/20-1787808356734.png": [0.62, 0.65], // LIME SOLERO
+  "products/21-1787808358694.png": [0.47, 0.58], // CHAMPAGNE
+  "products/22-1787808361548.png": [0.57, 0.51], // EMERALD GREEN
+  "products/23-1787808409150.png": [0.38, 0.66], // MAROON
+  "products/24-1787808363835.png": [0.50, 0.59], // ASH BLUE
+  "products/25-1787808411133.png": [0.49, 0.51], // SOFT PINK
+  "products/26-1787808365777.png": [0.54, 0.61], // DARK BROWN
+};
+export const clothAt = (k: string, look: Look): [number, number] => CLOTH_AT[k] ?? [look.x, look.top + 0.42];
+
 /** The transform that brings the photo in close on a 3:4 card. The photo is
     pinned to the card's foot; percentages are of its own width and height. */
 export function closeUp({ x, top, tall }: Look, zoom = 1.5, headroom = 0.09): string {

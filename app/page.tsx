@@ -33,9 +33,12 @@ import {
   type PortalSlide, type Product,
 } from "@/lib/config";
 
+import { productPath } from "@/lib/known";
+
 import { useStoreConfig } from "./chrome";
 import { useLang } from "./lang";
-import { BuyingFacts, CardSkeleton, Icon, Photo, ProductCard, SectionHeader, Skel, SkelText, useDataRefresh } from "./ui";
+import { useProductList } from "./products";
+import { BuyingFacts, CardSkeleton, Icon, Photo, ProductCard, SectionHeader, Skel, SkelText } from "./ui";
 
 interface Slide {
   image: string; title: string; subtitle: string; href?: string;
@@ -49,31 +52,20 @@ interface Slide {
 
 /* v1.53.2 — the owner: "when I reload, the photo appear quite loading". The
    photo is light, but it had to wait for the page's code and then the product
-   list before anyone asked for it. So this runs while the page is still being
-   read: it asks for the product list at once, and puts up the photo this
-   browser showed here last time. Only the photo is remembered, never a price;
+   list before anyone asked for it. So the list is asked for while the page is still
+   being read (lib/early.ts), and this puts up the photo this browser showed
+   here last time. Only the photo is remembered, never a price;
    the name and price beside it still wait for the live list. It goes up as a
    style rule: an <img> put in here is thrown out when React takes the page
    over. */
 const HERO_KEY = "elfia_hero_photo";
-type EarlyWindow = Window & { elfiaProducts?: Promise<ProductList> };
-type ProductList = { products: Product[]; slides?: PortalSlide[] };
-const EARLY = `try{window.elfiaProducts=fetch("/api/v1/products").then(function(r){return r.json()});window.elfiaProducts.catch(function(){})}catch(e){}
-try{var u=localStorage.getItem("${HERO_KEY}");if(u&&u[0]==="/"){u=JSON.stringify(u);var i=new Image();i.fetchPriority="high";i.src=JSON.parse(u);var s=document.createElement("style");s.textContent="#hero-last{background:url("+u+") bottom/contain no-repeat}#hero-last~.hero-wait{display:none}";document.head.appendChild(s)}}catch(e){}`;
+const EARLY = `try{var u=localStorage.getItem("${HERO_KEY}");if(u&&u[0]==="/"){u=JSON.stringify(u);var i=new Image();i.fetchPriority="high";i.src=JSON.parse(u);var s=document.createElement("style");s.textContent="#hero-last{background:url("+u+") bottom/contain no-repeat}#hero-last~.hero-wait{display:none}";document.head.appendChild(s)}}catch(e){}`;
 
 function rememberHero(img: HTMLImageElement) {
   try {
     const u = new URL(img.currentSrc);
     if (u.origin === location.origin) localStorage.setItem(HERO_KEY, u.pathname + u.search);
   } catch { /* private mode */ }
-}
-
-/** The list EARLY asked for. Handed over once: later refreshes ask again. */
-function takeEarly(): Promise<ProductList> | undefined {
-  const w = window as EarlyWindow;
-  const early = w.elfiaProducts;
-  delete w.elfiaProducts;
-  return early;
 }
 
 function Carousel({ slides, headroom = 0 }: { slides: Slide[]; headroom?: number }) {
@@ -321,7 +313,7 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
           <script dangerouslySetInnerHTML={{ __html: EARLY }} />
           {shades === null && <Skel className="hero-wait absolute bottom-0 left-1/2 h-3/4 w-1/2 -translate-x-1/2" />}
           {p && (
-            <Link href={`/p?id=${p.id}`} aria-label={t(`Lihat ${splitName(p.name).shade}, ${fmtRM(p.price_cents)}`, `See ${splitName(p.name).shade}, ${fmtRM(p.price_cents)}`)} className="absolute inset-0 block">
+            <Link href={productPath(p.id)} aria-label={t(`Lihat ${splitName(p.name).shade}, ${fmtRM(p.price_cents)}`, `See ${splitName(p.name).shade}, ${fmtRM(p.price_cents)}`)} className="absolute inset-0 block">
               <Photo key={p.id} k={p.image_key!} alt="" eager sizes="(min-width: 1024px) 45vw, 100vw"
                 onLoad={(img) => { setReady(true); if (!moved) rememberHero(img); }}
                 className={`${moved ? "animate-reveal " : ""}absolute inset-0 h-full w-full object-contain object-bottom`} />
@@ -329,7 +321,7 @@ function Hero({ shades, from }: { shades: Product[] | null; from: { label: strin
           )}
           {p && (
             <div className="absolute right-0 bottom-4 left-0 flex items-end justify-between gap-3 lg:bottom-7">
-              <Link href={`/p?id=${p.id}`} className="bg-elfia-mauve px-4 py-2.5 text-elfia-ink">
+              <Link href={productPath(p.id)} className="bg-elfia-mauve px-4 py-2.5 text-elfia-ink">
                 <span className="display block text-xl">{splitName(p.name).shade}</span>
                 <span className="block text-sm font-semibold">{fmtRM(p.price_cents)}</span>
               </Link>
@@ -373,24 +365,11 @@ function ProductRail({ items }: { items: Product[] }) {
 
 export default function Home() {
   const { t } = useLang();
-  const [products, setProducts] = useState<Product[] | null>(null);
-  const [portalSlides, setPortalSlides] = useState<PortalSlide[]>([]);
+  const list = useProductList();
+  /* v1.65.0 — add-ons are offered beside an order, not among the shades. */
+  const products = list && shadesOf(list.products);
+  const portalSlides: PortalSlide[] = list?.slides ?? [];
   const [tab, setTab] = useState<string>("all");
-
-  /* v1.16.0 — `refresh` re-runs this same fetch when the customer returns
-     to the tab or 90s of reading has passed, so a price or discount changed
-     in the portal reaches a page that is already open. */
-  const refresh = useDataRefresh();
-  useEffect(() => {
-    const fresh = () => fetch("/api/v1/products").then((r) => r.json() as Promise<ProductList>);
-    void (takeEarly()?.catch(fresh) ?? fresh())
-      .then((j) => {
-        /* v1.65.0 — add-ons are offered beside an order, not among the shades. */
-        setProducts(shadesOf(j.products));
-        if (Array.isArray(j.slides)) setPortalSlides(j.slides);
-      })
-      .catch(() => setProducts([]));
-  }, [refresh]);
 
   const all = products ?? [];
 
@@ -427,7 +406,7 @@ export default function Home() {
         image: imageUrl(p.image_key),
         title: splitName(p.name).shade,
         subtitle: t(`${fmtRM(p.price_cents)} — beli sekarang`, `${fmtRM(p.price_cents)} — shop now`),
-        href: `/p?id=${p.id}`,
+        href: productPath(p.id),
       })),
   ];
 
@@ -447,19 +426,24 @@ export default function Home() {
     .filter((x) => x.items.length > 0);
   const chips = categoryChips(all);
 
+  /* v1.67.0 — one count for a shelf everywhere: what the shop carries. The tabs
+     counted only what was in stock, so the day one shawl sold out they said 21
+     and 11 beside a button saying 22. A sold-out shade comes last instead. */
   const inTab = (p: Product) => tab === "all" || collectionKey(collectionOf(p)) === tab;
+  const shelf = sortProducts(all, "featured");
   /* "All" deals one from each collection in turn, so the first screen shows
      that the shop sells both bawal and shawls. */
-  const shelves = chips.map((c) => buyable.filter((p) => collectionKey(collectionOf(p)) === c.key));
-  const shown = tab !== "all" ? buyable.filter(inTab)
-    : Array.from({ length: Math.max(0, ...shelves.map((s) => s.length)) }, (_, i) => shelves.flatMap((s) => s[i] ?? [])).flat();
+  const shelves = chips.map((c) => shelf.filter((p) => collectionKey(collectionOf(p)) === c.key));
+  const shown = tab !== "all" ? shelf.filter(inTab)
+    : Array.from({ length: Math.max(0, ...shelves.map((s) => s.length)) }, (_, i) => shelves.flatMap((s) => s[i] ?? [])).flat()
+      .sort((a, b) => Number(isSoldOut(a)) - Number(isSoldOut(b)));
 
   const heroShades = products === null ? null
     : ((l) => (l.some((p) => p.featured === 1) ? l.filter((p) => p.featured === 1) : l).slice(0, 5))(buyable.filter((p) => p.image_key));
   const heroFrom = products === null ? null : groups.filter((x) => x.g.key !== "featured").slice(0, 2)
     .map((x) => ({ label: x.g.label, cents: Math.min(...x.items.map((p) => p.price_cents)) }));
   const config = useStoreConfig();
-  const counts = (key: string) => buyable.filter((p) => key === "all" || collectionKey(collectionOf(p)) === key).length;
+  const counts = (key: string) => all.filter((p) => key === "all" || collectionKey(collectionOf(p)) === key).length;
 
   return (
     <main>

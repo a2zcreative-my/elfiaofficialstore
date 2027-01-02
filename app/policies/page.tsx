@@ -2,11 +2,13 @@
     a payment provider wants a separate address for each. This one stays, as
     links to it (and to /policies#privacy) are already out in the world. */
 import type { Metadata } from "next";
+
+import { TITLES } from "@/lib/titles";
 import Link from "next/link";
 
 import { T } from "./../lang";
 
-export const metadata: Metadata = { title: "Polisi — ELFIA OFFICIAL STORE" };
+export const metadata: Metadata = { title: TITLES["/policies"].ms };
 
 const PAGES = [
   { id: "shipping", href: "/shipping", title: { ms: "Polisi penghantaran", en: "Shipping policy" }, note: { ms: "Kawasan penghantaran, tempoh dan kosnya.", en: "Where we deliver, how long it takes and what it costs." } },
